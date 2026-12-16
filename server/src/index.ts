@@ -10,14 +10,32 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
 const httpServer = createServer();
 
+//socket io server
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   cors: { origin: CLIENT_ORIGIN },
 });
 
-// TODO (Leona): handle new connections here.
-// Done for M0 when the server logs each socket that connects and disconnects,
-// and sends the client one event you defined in shared/src/events.ts.
-void io;
+//server listens for new connections
+io.on("connection", (socket) => {
+  console.log(`player ${socket.id} connected`);
+
+  //listen to this specific browser
+  socket.on("hello", (payload) => {
+    //checks if the structure of the message is correct
+    if (payload === null || typeof payload !== "object" || typeof payload.message !== "string") {
+      console.warn(`player ${socket.id} sent a bad hello`);
+      return;
+    }
+    console.log(`player ${socket.id} said: ${payload.message}`);
+    //send this event to whoever is on the other end of this socket
+    socket.emit("welcome", { message: "Welcome to Card Guess!" });
+  });
+  
+  socket.on("disconnect", (reason) => {
+    console.log(`player ${socket.id} disconnected (${reason})`);
+  });
+});
+
 
 httpServer.listen(PORT, () => {
   console.log(`server listening on http://localhost:${PORT}`);
