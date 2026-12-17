@@ -30,37 +30,49 @@ export function newPlayer(socketId: string, name: string): Player {
   return { id: randomUUID(), socketId, name };
 }
 
-// TODO (Leona) 3: a random code, CODE_LENGTH characters from CODE_ALPHABET.
 // Building blocks:
 //   Math.floor(Math.random() * CODE_ALPHABET.length)  -> a random index
 //   CODE_ALPHABET[index]                              -> the character there
 //   a for loop that adds one character at a time to a string
 export function generateCode(): string {
-  throw new Error("TODO (Leona) 3: generateCode");
+  let result = "";
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    const index = Math.floor(Math.random() * CODE_ALPHABET.length);
+    result += CODE_ALPHABET[index];
+  }
+  return result;
 }
 
-// TODO (Leona) 3 (continued): keep calling generateCode() until you get a
-// code that rooms.has(code) says is free.
 export function uniqueCode(): string {
-  throw new Error("TODO (Leona) 3: uniqueCode");
+  let code = generateCode();
+  while (rooms.has(code)) {
+    code = generateCode();
+  }
+  return code;
 }
 
-// TODO (Leona) 4: the most important function in the project.
-// It decides what ONE player is allowed to see. Return a RoomView with the
+// Decides what ONE player is allowed to see. Return a RoomView with the
 // room's code and hostId, the players as { id, name } only (use .map), and
 // youId = playerId. In M3, hiding your own card becomes one more line here.
 export function buildView(room: Room, playerId: string): RoomView {
-  void room;
-  void playerId;
-  throw new Error("TODO (Leona) 4: buildView");
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    players: room.players.map((p) => ({ id: p.id, name: p.name })),
+    youId: playerId,
+  };
 }
 
-// TODO (Leona) 5: take a player out of a room.
+// Take a player out of a room.
 //   1. remove them from room.players (hint: .filter)
 //   2. if nobody is left, delete the room from `rooms`
 //   3. otherwise, if they were host, the earliest joiner (players[0]) is host
 export function removePlayer(room: Room, playerId: string): void {
-  void room;
-  void playerId;
-  throw new Error("TODO (Leona) 5: removePlayer");
+  room.players = room.players.filter((p) => p.id !== playerId);
+  if (room.players.length === 0) {
+    rooms.delete(room.code);
+  }
+  else if (room.hostId === playerId) {
+    room.hostId = room.players[0].id;
+  }
 }
