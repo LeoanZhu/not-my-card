@@ -9,6 +9,12 @@
 //   3. check the cleaned VALUE (empty? too long?)
 // Skipping step 1 is the M0 crash: calling .trim() on null throws.
 
+import {
+  ROUND_OPTIONS,
+  TIMER_OPTIONS,
+  findCategory,
+  type Settings,
+} from "@card-guess/shared";
 import { CODE_LENGTH } from "./rooms.js";
 
 export const MAX_NAME_LENGTH = 20;
@@ -30,4 +36,26 @@ export function cleanCode(raw: unknown): string | null {
   const code = raw.trim().toUpperCase();
   if (code.length !== CODE_LENGTH) return null;
   return code;
+}
+
+// TODO (Leona) 1: cleanSettings
+// Returns clean Settings, or null if ANY field is wrong. Same order as above:
+// shape first, then the value.
+//   - raw must be an object and not null (same check as your M1 handlers)
+//   - categoryId: null (not picked yet) OR a string that findCategory() knows
+//   - timerSeconds: null (not picked yet) OR a number in TIMER_OPTIONS
+//   - rounds: a number in ROUND_OPTIONS (never null, it has a default)
+// Build the result from ONLY these 3 fields, don't return raw itself, so
+// extra fields a cheater adds (like hostId) are dropped.
+//
+// Building blocks:
+//   const { categoryId, timerSeconds, rounds } = raw as Record<string, unknown>;
+//       -> pulls 3 fields out of raw. Record<string, unknown> means "an object
+//          whose fields could be anything", so TypeScript makes you check them.
+//   TIMER_OPTIONS.includes(timerSeconds)    -> true if it's one of the presets
+//   findCategory(categoryId)                -> the category, or undefined
+//   return { categoryId, timerSeconds, rounds };
+// Tests: server/src/validate.test.ts (the "cleanSettings" ones).
+export function cleanSettings(raw: unknown): Settings | null {
+  throw new Error("TODO (Leona) 1: cleanSettings");
 }

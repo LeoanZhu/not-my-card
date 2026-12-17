@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCode, cleanName } from "./validate.js";
+import { cleanCode, cleanName, cleanSettings } from "./validate.js";
 
 test("cleanName rejects anything that isn't a string, without crashing", () => {
   for (const bad of [undefined, null, 42, {}, [], true]) {
@@ -37,4 +37,50 @@ test("cleanCode rejects the wrong length", () => {
   assert.equal(cleanCode(""), null);
   assert.equal(cleanCode("K7Q"), null);
   assert.equal(cleanCode("K7QXX"), null);
+});
+
+// ---------- M2 ----------
+
+const good = { categoryId: "animals", timerSeconds: 100, rounds: 3 };
+
+test("cleanSettings accepts every preset", () => {
+  for (const timerSeconds of [0, 50, 100, 150, 200, 250]) {
+    for (const rounds of [1, 3, 5]) {
+      assert.deepEqual(cleanSettings({ ...good, timerSeconds, rounds }), { ...good, timerSeconds, rounds });
+    }
+  }
+});
+
+test("cleanSettings accepts 'not picked yet' (null) for category and timer", () => {
+  const unpicked = { categoryId: null, timerSeconds: null, rounds: 3 };
+  assert.deepEqual(cleanSettings(unpicked), unpicked);
+});
+
+test("cleanSettings rejects anything that isn't an object, without crashing", () => {
+  for (const bad of [undefined, null, 42, "settings", true]) {
+    assert.equal(cleanSettings(bad), null, `should reject ${JSON.stringify(bad)}`);
+  }
+});
+
+test("cleanSettings rejects a timer that isn't a preset", () => {
+  for (const timerSeconds of [1, 49, 75, 300, -50, 99999, "100", NaN, undefined]) {
+    assert.equal(cleanSettings({ ...good, timerSeconds }), null, `should reject timer ${timerSeconds}`);
+  }
+});
+
+test("cleanSettings rejects rounds that aren't a preset", () => {
+  for (const rounds of [0, 2, 4, 6, 100, -1, "3", null, undefined]) {
+    assert.equal(cleanSettings({ ...good, rounds }), null, `should reject rounds ${rounds}`);
+  }
+});
+
+test("cleanSettings rejects an unknown category", () => {
+  for (const categoryId of ["", "cars", "ANIMALS", 3, {}, undefined]) {
+    assert.equal(cleanSettings({ ...good, categoryId }), null, `should reject category ${JSON.stringify(categoryId)}`);
+  }
+});
+
+test("cleanSettings drops extra fields a cheater adds", () => {
+  const sneaky = { ...good, hostId: "me", phase: "playing" };
+  assert.deepEqual(cleanSettings(sneaky), good);
 });

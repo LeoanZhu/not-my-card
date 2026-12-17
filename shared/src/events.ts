@@ -8,13 +8,20 @@
 // Only put things here that are SAFE to send to a browser. The full Room
 // (with socket ids now, secret cards in M3) lives in server/src/rooms.ts.
 
+import type { Settings } from "./settings.js";
+
 
 //a shape named PublicPlayer that other files can import
 //safe version of player, no socket id because browser never gets it
 export interface PublicPlayer {
     id: string;
     name: string;
+    points: number; // shown under each name; scoring starts in M5
 }
+
+// M2: "lobby" = host is setting up, "playing" = Start was pressed.
+// A room that is playing is locked: new joiners become spectators.
+export type Phase = "lobby" | "playing";
 
 //each player has their own room view
 //everything is identical other than youId (player that is YOU)
@@ -23,11 +30,21 @@ export interface RoomView {
     hostId: string;
     players: PublicPlayer[];
     youId: string;
+    // M2
+    phase: Phase;
+    settings: Settings; // everyone sees them, only the host can change them
+    spectators: PublicPlayer[]; // joined after Start, play from the next game
 }
 
 //the sever's answer to create or join
 //either it worked -> here is your room or it failed -> here is why
 // | means or
+// M2: the answer to a host action (change settings, start). Nothing to send
+// back on success, because everyone gets a fresh room:update anyway.
+export type ActionResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 export type RoomResult =
   | { ok: true; view: RoomView }
   | { ok: false; error: string };
@@ -47,6 +64,12 @@ export interface ClientToServerEvents {
   "room:create": (payload: { name: string }, ack: (res: RoomResult) => void) => void;
   "room:join": (payload: { code: string; name: string }, ack: (res: RoomResult) => void) => void; 
   "room:leave": () => void;
+
+  // M2, host only. The browser sends the WHOLE settings object every time;
+  // the server checks every field and replaces the old settings.
+  "room:settings": (settings: Settings, ack: (res: ActionResult) => void) => void;
+  // M2, host only. Locks the room. (Dealing cards comes in M3.)
+  "room:start": (ack: (res: ActionResult) => void) => void;
 }
 
 //messages the server can send

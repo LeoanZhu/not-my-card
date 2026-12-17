@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RoomResult, RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
+import { Room } from "./Room";
 
 //flow: page appears -> listeners set up -> connect ->
 //server logs it -> connect fires -> status is connected and hello is sent ->
@@ -142,25 +143,7 @@ function App() {
           {error && <p className="error">{error}</p>}
         </section>
       ) : (
-        <section className="card">
-          <p className="label">Room code</p>
-          <p className="room-code">{view.code}</p>
-
-          <p className="label">Players ({view.players.length}/7)</p>
-          <ul className="players">
-            {view.players.map((p) => (
-              <li key={p.id}>
-                {p.name}
-                {p.id === view.hostId && <span className="tag">host</span>}
-                {p.id === view.youId && <span className="tag you">you</span>}
-              </li>
-            ))}
-          </ul>
-
-          <button onClick={leaveRoom} className="secondary">
-            Leave room
-          </button>
-        </section>
+        <Room view={view} onLeave={leaveRoom} />
       )}
     </main>
   );

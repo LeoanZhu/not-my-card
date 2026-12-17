@@ -132,3 +132,80 @@ button.secondary {
   background: #e3f0ff;
   color: #0058b0;
 }
+
+/* M2: room screen with settings */
+.card.wide {
+  max-width: 520px;
+}
+
+.players li {
+  display: flex;
+  flex-direction: column;
+}
+
+.points {
+  color: #6e6e73;
+  font-size: 0.8rem;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #f0f0f2;
+}
+
+.value {
+  margin: 0;
+  font-weight: 600;
+}
+
+select {
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #d2d2d7;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.items li {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #f0f0f2;
+  font-size: 0.8rem;
+}
+
+input[type="range"] {
+  padding: 0;
+  border: none;
+  accent-color: #0071e3;
+}
+
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  color: #6e6e73;
+  font-size: 0.75rem;
+}
+
+.row button {
+  flex: 1;
+}
+
+.banner {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: #e8f7ec;
+  color: #1a6e33;
+}
