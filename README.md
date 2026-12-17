@@ -40,3 +40,33 @@ Socket.IO adds automatic reconnection, rooms and broadcasting, and a fallback to
 Two interfaces in `shared/` (`ClientToServerEvents` and `ServerToClientEvents`) are passed as generics to `new Server<...>()` on the server and `io<...>()` on the client, so a wrong event name or payload fails to compile on both sides.
 
 These types do not stop a cheater. TypeScript only exists at build time, so a modified client can send any payload it wants. The server validates every incoming event at runtime.
+
+## M1: rooms and lobby
+
+### Room codes
+
+Codes are 4 characters from an alphabet without look-alikes (no 0/O or 1/I/L), so a code read off a friend's screen is hard to mistype. That still allows about 900,000 codes. If a new code is already in use, the server generates another one.
+
+### The full room stays on the server
+
+`Room` and `Player` are defined in `server/`, not `shared/`. TypeScript types don't travel at runtime, so this isn't about leaking data through a type. It's about making the rule visible: `shared/` means "this goes over the wire," and the room will soon hold secret cards. The client only ever gets a `RoomView`.
+
+### One view per player
+
+`buildView(room, playerId)` is the only way room data leaves the server. Each player gets their own view (it says which player they are), so updates are sent to each player's socket one at a time instead of broadcast to the room. In M3 the same function is where each player's own card is left out.
+
+### A player id that isn't the socket id
+
+A refresh gives a new socket id. If the host were identified by socket id, they'd lose host status on every refresh. So each player gets their own id, and `hostId` points to it. In M1 the two are created together, so they look redundant. They separate in M7 (reconnect).
+
+### Who becomes host
+
+When the host leaves, the player who joined earliest becomes host. The room is deleted only when the last player leaves.
+
+### Never trust the client
+
+Every payload is checked in the same order: shape first (is it a string?), then clean it (trim, uppercase the code), then check the cleaned value (empty? too long?). Checking the shape first avoids the crash from M0, where calling a method on `null` took the server down. A join is refused if the room doesn't exist, it already has 7 players, the name is taken (ignoring case), or the socket is already in a room.
+
+### Acknowledgements for errors
+
+Create and join reply through a Socket.IO acknowledgement (a callback tied to that one request), not a separate error event. The client always knows which action failed, and errors arrive one way. The reply is a union type, so TypeScript won't let the client read the room until it has checked `ok`.
