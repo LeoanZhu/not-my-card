@@ -54,15 +54,25 @@ function sendViews(room: Room) {
   }
 }
 
-// Used by both "room:leave" and "disconnect".
-// TODO (Leona) 8:
-//   1. read roomCode and playerId from socket.data. If either is missing,
-//      this socket isn't in a room: return.
-//   2. clear both from socket.data, and socket.leave(roomCode)
-//   3. find the room in `rooms` and call removePlayer
-//   4. if the room still exists, sendViews so everyone left sees the new list
+//take the socket (connection) of the person who's leaving
 function leaveRoom(socket: GameSocket) {
-  void socket;
+  //read the notes saved on the socket room and player
+  const roomCode = socket.data.roomCode
+  const playerId = socket.data.playerId
+  //if either note is missing, the connection was never in the room
+  if (!roomCode || !playerId) return 
+  //wipe the notes so the socket counts as not in room
+  socket.data.roomCode = undefined
+  socket.data.playerId = undefined
+  //find the room in the rooms map, if its gone, stop
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  //take the socket out of the broadcast group
+  socket.leave(roomCode)
+  //remove the player from the list
+  removePlayer(room, playerId);
+  //if room still exist, send everyone their updated view
+  if (rooms.has(roomCode)) sendViews(room);
 }
 
 //server listens for new connections
@@ -81,33 +91,80 @@ io.on("connection", (socket) => {
     socket.emit("welcome", { message: "Welcome to Card Guess!" });
   });
 
-  // TODO (Leona) 6: create a room. Steps, in this order:
-  //   1. if ack isn't a function, return (a bad client may not send one)
-  //   2. if socket.data.roomCode is set: ack an "already in a room" error
-  //   3. check payload is a non-null object, then name = cleanName(payload.name)
-  //      if it's null: ack an error
-  //   4. player = newPlayer(socket.id, name)
-  //      room = { code: uniqueCode(), hostId: player.id, players: [player] }
-  //      rooms.set(room.code, room)
-  //   5. save room.code and player.id on socket.data, socket.join(room.code)
-  //   6. ack({ ok: true, view: buildView(room, player.id) })
-  // Tip: `return ack({ ok: false, error: "..." })` answers and stops in one line.
+  //create a room: when browser sends room:create run this function
+  //payload is what the browser sent and ack is the callback 
   socket.on("room:create", (payload, ack) => {
-    void payload;
-    void ack;
+    if (typeof ack !== "function") {
+      return;
+    }
+    //if socket has a room saved, refuse
+    if (socket.data.roomCode) {
+      return ack({ ok: false, error: "already in a room" })
+    }
+    //check if payload is an object
+    if (payload === null || typeof payload !== "object") {
+      return ack({ ok: false, error: "Bad request" })
+    }
+    //trims name and check length
+    const name = cleanName(payload.name)
+    //check if name is null
+    if (!name) return ack({ ok: false, error: "Name must be 1 to 20 characters" })
+    //make the player: new permanent id, current socketId and clean name
+    const player = newPlayer(socket.id, name)
+    //build the room with the code, creater is the host and the only player
+    const room: Room = { code: uniqueCode(), hostId: player.id, players: [player] }
+    //save the room into rooms map, so others can find it by code
+    rooms.set(room.code, room)
+    //write on socket, you're this player, in this room
+    socket.data.roomCode = room.code;
+    socket.data.playerId = player.id;
+    //add the socket to broadcast group for this room
+    socket.join(room.code);
+    //answers scuess with this player's view of the room
+    //browser switches to this screen
+    ack({ ok:true, view: buildView(room, player.id) });
+
   });
 
-  // TODO (Leona) 7: join a room. Same start as create (steps 1 to 3), then:
-  //   - code = cleanCode(payload.code), then look up the room. Not found: error
-  //   - room has MAX_PLAYERS already: error
-  //   - name already used in this room, ignoring case: error
-  //     (hint: room.players.some(...) and .toLowerCase())
-  //   - make the player, push them into room.players, save socket.data,
-  //     socket.join, ack the view
-  //   - sendViews(room) so everyone already there sees the new player
+  //join a room: payload is code, name and ack is callback
   socket.on("room:join", (payload, ack) => {
-    void payload;
-    void ack;
+    //no callback, return
+    if (typeof ack !== "function") {
+      return;
+    }
+    //already in a room, return error
+    if (socket.data.roomCode) {
+      return ack({ ok: false, error: "Already in a room"});
+    }
+    //check the shape of the payload
+    if (payload === null || typeof payload !== "object") {
+      return ack({ ok: false, error: "Bad Request" })
+    }
+    //trim and check length of name, answer with error if bad
+    const name = cleanName(payload.name);
+    if (!name) return ack({ ok: false, error: "Name must be 1 to 20 characters" });
+    //trim and uppercase the code and check length
+    const code = cleanCode(payload.code)
+    if (!code) return ack({ ok: false, error: "incorrect code"})
+    //lookup room in the rooms map by code
+    const room = rooms.get(code);
+    if (!room) return ack({ ok: false, error: "Room not found" });
+    //check the number of players in the room
+    if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max player reached"});
+    //.some ask "does any player match" case is included 
+    if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, error: "name taken"}); 
+    //create player and add them into the list of players
+    const player = newPlayer(socket.id, name)
+    room.players.push(player);
+    //remember on the socket, roomCode and playerId and then join broadcast group
+    socket.data.roomCode =room.code;
+    socket.data.playerId = player.id;
+    socket.join(room.code)
+    //answer sucess, with the view
+    ack({ ok: true, view: buildView(room, player.id)})
+    //send everyone in the room their updated view, so the players
+    //already in sees the new player
+    sendViews(room);
   });
 
   socket.on("room:leave", () => {
