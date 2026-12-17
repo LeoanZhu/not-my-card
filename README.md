@@ -24,7 +24,6 @@ This starts the server on http://localhost:3001 and the client on http://localho
 | `client/` | React + TypeScript app (Vite)                                    |
 | `server/` | Node + Socket.IO server; the only place game state and rules live |
 | `shared/` | TypeScript types for the events both sides send                  |
-| `docs/`   | Dev log and design notes                                         |
 
 ## Design decisions
 
