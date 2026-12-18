@@ -4,7 +4,9 @@
 import { randomUUID } from "node:crypto";
 import {
   DEFAULT_SETTINGS,
+  findCategory,
   type Phase,
+  type PublicPlayer,
   type RoomView,
   type Settings,
 } from "@card-guess/shared";
@@ -18,6 +20,9 @@ export interface Player {
   socketId: string; // current connection, changes on refresh
   name: string;
   points: number; // starts at 0, changes in M5
+  // M3: the secret card. null before the game starts and for spectators.
+  // This is the ONE field that buildView must hide from its owner.
+  card: string | null;
 }
 
 export interface Room {
@@ -38,7 +43,7 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
 export function newPlayer(socketId: string, name: string): Player {
-  return { id: randomUUID(), socketId, name, points: 0 };
+  return { id: randomUUID(), socketId, name, points: 0, card: null };
 }
 
 // A fresh room in the lobby with default settings. The creator is host.
@@ -74,24 +79,31 @@ export function uniqueCode(): string {
   return code;
 }
 
-// Decides what ONE player is allowed to see. Return a RoomView with the
-// room's code and hostId, the players as { id, name } only (use .map), and
-// youId = playerId. In M3, hiding your own card becomes one more line here.
+// Decides what ONE player is allowed to see. This is the only way room data
+// leaves the server, so it's the only place the hidden-card rule has to live.
 export function buildView(room: Room, playerId: string): RoomView {
   return {
     code: room.code,
     hostId: room.hostId,
-    players: room.players.map(toPublic),
+    players: room.players.map((p) => toPublic(p, playerId)),
     youId: playerId,
     phase: room.phase,
     settings: room.settings,
-    spectators: room.spectators.map(toPublic),
+    spectators: room.spectators.map((p) => toPublic(p, playerId)),
   };
 }
 
-// The safe copy of a player: no socketId.
-function toPublic(p: Player) {
-  return { id: p.id, name: p.name, points: p.points };
+//takes a p (player) and the id of the person thats looking, and return the safe version of p
+export function toPublic(p: Player, viewerId: string): PublicPlayer {
+  //builds and hands back a new object
+  return {
+    //copues player's id, name, score
+    id: p.id,
+    name: p.name,
+    points: p.points,
+    //if player == person looking the card is hidden (null)
+    card: p.id === viewerId ? null : p.card,
+  };
 }
 
 // Everyone in the room, players and spectators, e.g. for sending views.
@@ -115,6 +127,36 @@ export function startProblem(room: Room): string | null {
   return null;
 }
 
+//<T> is placeholder for any type
+export function shuffle<T>(items: T[]): T[] {
+  //speads items out into a new list
+  const copy = [...items];
+  //start at the end
+  for (let i = copy.length - 1; i > 0; i--) {
+    //pick random index from 0 to i
+    const j = Math.floor(Math.random() * (i + 1));
+    //swap the two cards
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  //hand back the shuffled copy
+  return copy;
+}
+
+//function that deals cards to a room's players and returns nothing
+export function dealCards(room: Room): void {
+  //if the host picks a category, look it up, otherwise use undefined
+  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  //throw error if no category
+  if (!category) throw new Error("Needs to have a category selected")
+  //make a shuffled copy of the category's 24 cards
+  const deck = shuffle(category.items);
+  //go through each player
+  room.players.forEach((player, i) => {
+    //give each player the card at their position in the deck, so no duplicates
+    player.card = deck[i];
+  })
+}
+
 // Take a player out of a room.
 //   1. remove them from room.players (hint: .filter)
 //   2. if nobody is left, delete the room from `rooms`
@@ -133,6 +175,8 @@ export function removePlayer(room: Room, playerId: string): void {
     room.players = room.spectators;
     room.spectators = [];
     room.phase = "lobby";
+    // back in the lobby nobody holds a card (spectators never had one)
+    for (const p of room.players) p.card = null;
   }
   if (room.hostId === playerId) {
     room.hostId = room.players[0].id;

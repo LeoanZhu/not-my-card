@@ -10,9 +10,11 @@ import {
   type Settings,
 } from "@card-guess/shared";
 import { socket } from "./socket";
+import { CardTile } from "./CardTile";
+import { Game } from "./Game";
 
 // The screen you see once you're in a room: lobby (host sets up the game)
-// or playing (M2 only shows "started"; the board comes in M3).
+// or playing (M3: everyone's cards and your board, in Game.tsx).
 //
 // The browser never decides who is host. It only hides controls for
 // non-hosts to keep the page tidy. A cheater could show them again with
@@ -39,7 +41,7 @@ export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void })
   const pickTimer = (index: number) => changeSettings({ timerSeconds: TIMER_OPTIONS[index] });
 
   return (
-    <section className="card wide">
+    <section className={view.phase === "playing" ? "card wide game-card" : "card wide"}>
       <p className="label">Room code</p>
       <p className="room-code">{view.code}</p>
 
@@ -47,9 +49,11 @@ export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void })
         <p className="banner">
           {isSpectator
             ? "The game has started. You're spectating and will play in the next game."
-            : "The game has started! Cards are dealt in M3."}
+            : "The game has started! Ask questions on the call to work out your card."}
         </p>
       )}
+
+      {view.phase === "playing" && <Game view={view} />}
 
       <p className="label">Players ({view.players.length}/7)</p>
       <PlayerList players={view.players} view={view} />
@@ -61,78 +65,80 @@ export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void })
         </>
       )}
 
-      <div className="settings">
-        <p className="label">Category</p>
-        {isHost && view.phase === "lobby" ? (
-          <select
-            value={view.settings.categoryId ?? ""}
-            onChange={(e) => changeSettings({ categoryId: e.target.value })}
-          >
-            <option value="" disabled>
-              Pick a category
-            </option>
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+      {view.phase === "lobby" && (
+        <div className="settings">
+          <p className="label">Category</p>
+          {isHost && view.phase === "lobby" ? (
+            <select
+              value={view.settings.categoryId ?? ""}
+              onChange={(e) => changeSettings({ categoryId: e.target.value })}
+            >
+              <option value="" disabled>
+                Pick a category
               </option>
-            ))}
-          </select>
-        ) : (
-          <p className="value">{category ? category.name : "Host hasn't picked yet"}</p>
-        )}
-        {category && (
-          <ul className="items">
-            {category.items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        )}
-
-        <p className="label">Turn timer</p>
-        <p className="value">
-          {view.settings.timerSeconds === null
-            ? "Not picked yet"
-            : view.settings.timerSeconds === 0
-              ? "Off"
-              : `${view.settings.timerSeconds} seconds`}
-        </p>
-        {isHost && view.phase === "lobby" && (
-          <>
-            <input
-              type="range"
-              min={0}
-              max={TIMER_OPTIONS.length - 1}
-              step={1}
-              value={timerIndex}
-              onChange={(e) => pickTimer(Number(e.target.value))}
-              // so tapping without moving still picks "Off" the first time
-              onPointerUp={(e) => pickTimer(Number(e.currentTarget.value))}
-            />
-            <div className="ticks">
-              {TIMER_OPTIONS.map((t) => (
-                <span key={t}>{t === 0 ? "Off" : t}</span>
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="value">{category ? category.name : "Host hasn't picked yet"}</p>
+          )}
+          {category && (
+            <div className="board preview">
+              {category.items.map((item) => (
+                <CardTile key={item} item={item} size="small" />
               ))}
             </div>
-          </>
-        )}
+          )}
 
-        <p className="label">Rounds</p>
-        {isHost && view.phase === "lobby" ? (
-          <div className="row">
-            {ROUND_OPTIONS.map((r) => (
-              <button
-                key={r}
-                className={r === view.settings.rounds ? "" : "secondary"}
-                onClick={() => changeSettings({ rounds: r })}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="value">{view.settings.rounds}</p>
-        )}
-      </div>
+          <p className="label">Turn timer</p>
+          <p className="value">
+            {view.settings.timerSeconds === null
+              ? "Not picked yet"
+              : view.settings.timerSeconds === 0
+                ? "Off"
+                : `${view.settings.timerSeconds} seconds`}
+          </p>
+          {isHost && view.phase === "lobby" && (
+            <>
+              <input
+                type="range"
+                min={0}
+                max={TIMER_OPTIONS.length - 1}
+                step={1}
+                value={timerIndex}
+                onChange={(e) => pickTimer(Number(e.target.value))}
+                // so tapping without moving still picks "Off" the first time
+                onPointerUp={(e) => pickTimer(Number(e.currentTarget.value))}
+              />
+              <div className="ticks">
+                {TIMER_OPTIONS.map((t) => (
+                  <span key={t}>{t === 0 ? "Off" : t}</span>
+                ))}
+              </div>
+            </>
+          )}
+
+          <p className="label">Rounds</p>
+          {isHost && view.phase === "lobby" ? (
+            <div className="row">
+              {ROUND_OPTIONS.map((r) => (
+                <button
+                  key={r}
+                  className={r === view.settings.rounds ? "" : "secondary"}
+                  onClick={() => changeSettings({ rounds: r })}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="value">{view.settings.rounds}</p>
+          )}
+        </div>
+      )}
 
       {isHost && view.phase === "lobby" && <button onClick={startGame}>Start game</button>}
       {!isHost && view.phase === "lobby" && <p className="label">Waiting for the host to start…</p>}

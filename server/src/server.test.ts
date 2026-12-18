@@ -1,4 +1,4 @@
-// End-to-end checks of the M2 "done when": the real server, real sockets.
+// End-to-end checks of the M2 and M3 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
@@ -134,4 +134,66 @@ test("after Start, settings are locked and a new joiner becomes a spectator", as
   assert.equal(res.view.phase, "playing");
   assert.deepEqual(res.view.spectators.map((p) => p.name), ["Late"]);
   assert.equal(res.view.players.length, 2);
+});
+
+// ---------- M3: the "done when" test ----------
+
+// Host + guests in a fresh room, with settings picked, ready to start.
+async function readyRoom(...guestNames: string[]) {
+  const host = await connect();
+  const created = await create(host, "Host");
+  assert.ok(created.ok);
+  const code = created.view.code;
+  const players: { name: string; client: Client }[] = [{ name: "Host", client: host }];
+  for (const name of guestNames) {
+    const client = await connect();
+    assert.ok((await join(client, code, name)).ok);
+    players.push({ name, client });
+  }
+  assert.ok((await setSettings(host, good)).ok);
+  // let the last round of room:update messages arrive before we listen again
+  await new Promise((r) => setTimeout(r, 100));
+  return { host, code, players };
+}
+
+test("after Start, no player receives their own card", async () => {
+  const { host, players } = await readyRoom("Sam", "Ana", "Bo");
+  // Listen BEFORE pressing Start, so we catch the message every player gets.
+  const views = players.map((p) => nextUpdate(p.client));
+  assert.equal((await start(host)).ok, true);
+  const received = await Promise.all(views);
+
+  // The real cards, as everyone else sees them.
+  const cardOf = new Map<string, string | null>();
+  for (const view of received) {
+    for (const p of view.players) if (p.id !== view.youId) cardOf.set(p.id, p.card);
+  }
+
+  for (const view of received) {
+    const me = view.players.find((p) => p.id === view.youId)!;
+    //my own sport has no card
+    assert.equal(me.card, null, `${me.name} recieve their own card`);
+    //everyone else's spot has their real card
+    for (const p of view.players) {
+      if (p.id !== view.youId) assert.ok(p.card, `${me.name} can't see ${p.name}'s card`);
+    }
+    //my card name is nowhere in the raw message
+    const myCard = cardOf.get(me.id)!;
+    assert.equal(JSON.stringify(view).includes(`"${myCard}"`), false, `"${myCard}" leaked to ${me.name}`);
+  }
+
+  // Everyone was dealt a different card.
+  assert.equal(new Set(cardOf.values()).size, players.length);
+});
+
+test("a late joiner (spectator) sees every player's card", async () => {
+  const { host, code, players } = await readyRoom("Sam");
+  const hostView = nextUpdate(host);
+  await start(host);
+  await hostView;
+  const late = await connect();
+  const res = await join(late, code, "Late");
+  assert.ok(res.ok);
+  assert.equal(res.view.players.length, players.length);
+  for (const p of res.view.players) assert.ok(p.card, `spectator can't see ${p.name}'s card`);
 });

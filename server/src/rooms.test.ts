@@ -4,6 +4,8 @@ import {
   CODE_ALPHABET,
   CODE_LENGTH,
   buildView,
+  dealCards,
+  shuffle,
   generateCode,
   MAX_PLAYERS,
   newPlayer,
@@ -14,6 +16,7 @@ import {
   uniqueCode,
   type Room,
 } from "./rooms.js";
+import { findCategory } from "@card-guess/shared";
 
 // Each test starts with no rooms.
 beforeEach(() => rooms.clear());
@@ -53,8 +56,8 @@ test("buildView never includes socket ids", () => {
   const view = buildView(room, room.players[1].id);
   assert.equal(JSON.stringify(view).includes("socket-"), false);
   assert.deepEqual(view.players, [
-    { id: room.players[0].id, name: "Leona", points: 0 },
-    { id: room.players[1].id, name: "Sam", points: 0 },
+    { id: room.players[0].id, name: "Leona", points: 0, card: null },
+    { id: room.players[1].id, name: "Sam", points: 0, card: null },
   ]);
 });
 
@@ -188,4 +191,79 @@ test("when the last player leaves, spectators become players in the lobby", () =
   assert.equal(room.phase, "lobby");
   assert.deepEqual(room.players.map((p) => p.name), ["Watcher"]);
   assert.equal(room.hostId, watcher.id);
+});
+
+// ---------- M3: dealing and hiding cards ----------
+
+const ANIMALS = findCategory("animals")!.items;
+
+test("shuffle keeps every item exactly once", () => {
+  const items = ["a", "b", "c", "d", "e"];
+  assert.deepEqual([...shuffle(items)].sort(), items);
+});
+
+test("shuffle doesn't change the list you give it", () => {
+  const items = ["a", "b", "c", "d", "e"];
+  shuffle(items);
+  assert.deepEqual(items, ["a", "b", "c", "d", "e"]);
+});
+
+test("shuffle is random, not the same order every time", () => {
+  const orders = new Set<string>();
+  for (let i = 0; i < 20; i++) orders.add(shuffle(ANIMALS).join(","));
+  assert.ok(orders.size > 1);
+});
+
+test("dealCards gives every player a card from the category", () => {
+  const room = readyRoom("Leona", "Sam", "Ana");
+  dealCards(room);
+  for (const p of room.players) assert.ok(ANIMALS.includes(p.card!), `${p.name} got ${p.card}`);
+});
+
+test("dealCards never gives two players the same card", () => {
+  for (let i = 0; i < 50; i++) {
+    const room = readyRoom("A", "B", "C", "D", "E", "F", "G");
+    dealCards(room);
+    const cards = room.players.map((p) => p.card);
+    assert.equal(new Set(cards).size, 7);
+  }
+});
+
+test("dealCards doesn't deal to spectators", () => {
+  const room = readyRoom("Leona", "Sam");
+  room.spectators.push(newPlayer("socket-s", "Watcher"));
+  dealCards(room);
+  assert.equal(room.spectators[0].card, null);
+});
+
+test("buildView hides your own card and shows everyone else's", () => {
+  const room = readyRoom("Leona", "Sam", "Ana");
+  dealCards(room);
+  for (const viewer of room.players) {
+    const view = buildView(room, viewer.id);
+    for (const p of view.players) {
+      const real = room.players.find((r) => r.id === p.id)!;
+      if (p.id === viewer.id) assert.equal(p.card, null, `${viewer.name} can see their own card`);
+      else assert.equal(p.card, real.card, `${viewer.name} can't see ${p.name}'s card`);
+    }
+  }
+});
+
+test("a spectator sees every player's card", () => {
+  const room = readyRoom("Leona", "Sam");
+  const watcher = newPlayer("socket-s", "Watcher");
+  room.spectators.push(watcher);
+  dealCards(room);
+  const view = buildView(room, watcher.id);
+  assert.deepEqual(view.players.map((p) => p.card), room.players.map((p) => p.card));
+});
+
+test("going back to the lobby clears the cards", () => {
+  const room = readyRoom("Leona");
+  dealCards(room);
+  room.phase = "playing";
+  const watcher = newPlayer("socket-s", "Watcher");
+  room.spectators.push(watcher);
+  removePlayer(room, room.players[0].id);
+  assert.equal(room.players[0].card, null);
 });

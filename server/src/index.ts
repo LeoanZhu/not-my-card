@@ -8,6 +8,7 @@ import {
   MAX_PLAYERS,
   MAX_SPECTATORS,
   buildView,
+  dealCards,
   everyone,
   newPlayer,
   newRoom,
@@ -236,7 +237,8 @@ io.on("connection", (socket) => {
     if (problem) return ack({ ok: false, error: problem})
     //start the game, settings are locked
     room.phase = "playing"
-    //tell the host it worked
+    //deal every player a secret card.
+    dealCards(room)
     ack({ ok: true })
     //update everyone's view
     sendViews(room)
