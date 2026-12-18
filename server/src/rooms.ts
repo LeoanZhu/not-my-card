@@ -93,18 +93,17 @@ export function buildView(room: Room, playerId: string): RoomView {
   };
 }
 
-// The safe copy of a player, as seen by the player with id viewerId.
-// No socketId, ever.
-//
-// TODO (Leona) 3: hide the viewer's own card. THIS is the hidden-card rule.
-// Return { id, name, points, card } where card is:
-//   - null if this player IS the viewer (p.id === viewerId)
-//   - otherwise p.card (their real card, or null if none was dealt)
-// Building block, the "ternary" (a one-line if/else that gives a value):
-//   condition ? valueIfTrue : valueIfFalse
-//   e.g.  age >= 18 ? "adult" : "kid"
+//takes a p (player) and the id of the person thats looking, and return the safe version of p
 export function toPublic(p: Player, viewerId: string): PublicPlayer {
-  throw new Error("TODO (Leona) 3: toPublic");
+  //builds and hands back a new object
+  return {
+    //copues player's id, name, score
+    id: p.id,
+    name: p.name,
+    points: p.points,
+    //if player == person looking the card is hidden (null)
+    card: p.id === viewerId ? null : p.card,
+  };
 }
 
 // Everyone in the room, players and spectators, e.g. for sending views.
@@ -128,31 +127,34 @@ export function startProblem(room: Room): string | null {
   return null;
 }
 
-// TODO (Leona) 1: return a shuffled COPY of the list.
-// Don't change `items` itself: it's the category's own list, shared by every
-// room. Fisher-Yates shuffle, in words:
-//   1. make a copy:            const copy = [...items];
-//   2. walk i from the LAST index down to 1 (for loop with i--)
-//   3. pick a random j from 0 to i:   Math.floor(Math.random() * (i + 1))
-//   4. swap copy[i] and copy[j]:      [copy[i], copy[j]] = [copy[j], copy[i]];
-//   5. return copy
-// <T> means "a list of anything": shuffle works on strings, numbers, etc.
+//<T> is placeholder for any type
 export function shuffle<T>(items: T[]): T[] {
-  throw new Error("TODO (Leona) 1: shuffle");
+  //speads items out into a new list
+  const copy = [...items];
+  //start at the end
+  for (let i = copy.length - 1; i > 0; i--) {
+    //pick random index from 0 to i
+    const j = Math.floor(Math.random() * (i + 1));
+    //swap the two cards
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  //hand back the shuffled copy
+  return copy;
 }
 
-// TODO (Leona) 2: deal every player one card, no two the same.
-// Your design: shuffle the deck, then deal from the top.
-//   1. find the category: findCategory(room.settings.categoryId)
-//      categoryId can be null, and findCategory can return undefined. If
-//      there's no category, throw an Error (startProblem should have stopped
-//      this, so reaching it is a bug).
-//   2. const deck = shuffle(category.items)
-//   3. player number i gets deck[i]. Hint:
-//        room.players.forEach((player, i) => { ... })
-//   Spectators don't get a card.
+//function that deals cards to a room's players and returns nothing
 export function dealCards(room: Room): void {
-  throw new Error("TODO (Leona) 2: dealCards");
+  //if the host picks a category, look it up, otherwise use undefined
+  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  //throw error if no category
+  if (!category) throw new Error("Needs to have a category selected")
+  //make a shuffled copy of the category's 24 cards
+  const deck = shuffle(category.items);
+  //go through each player
+  room.players.forEach((player, i) => {
+    //give each player the card at their position in the deck, so no duplicates
+    player.card = deck[i];
+  })
 }
 
 // Take a player out of a room.

@@ -237,10 +237,8 @@ io.on("connection", (socket) => {
     if (problem) return ack({ ok: false, error: problem})
     //start the game, settings are locked
     room.phase = "playing"
-    // TODO (Leona) 4: deal every player a secret card here (one line).
-    // Why here, after the phase change and BEFORE sendViews()? Think about
-    // what each player's first "playing" view would show if you dealt after.
-    //tell the host it worked
+    //deal every player a secret card.
+    dealCards(room)
     ack({ ok: true })
     //update everyone's view
     sendViews(room)

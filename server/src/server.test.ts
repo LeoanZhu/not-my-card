@@ -171,19 +171,15 @@ test("after Start, no player receives their own card", async () => {
 
   for (const view of received) {
     const me = view.players.find((p) => p.id === view.youId)!;
-    // TODO (Leona) 5: the "done when" checks. `view` is exactly what this
-    // player's browser received. Write three asserts:
-    //   1. my own spot has no card:  me.card should be null
-    //        assert.equal(actual, expected, "message if it fails")
-    //   2. every OTHER player's spot has a card (loop over view.players,
-    //      skip p.id === view.youId):   assert.ok(p.card, "...")
-    //   3. belt and braces: my card's name is nowhere in the raw message.
-    //        const myCard = cardOf.get(me.id)!;
-    //        JSON.stringify(view) turns the message into one long string;
-    //        .includes(`"${myCard}"`) should be false.
-    //      (This works because the message only carries the category id;
-    //      the browser builds the 24-card board itself from shared/.)
-    assert.fail("TODO (Leona) 5: write the checks");
+    //my own sport has no card
+    assert.equal(me.card, null, `${me.name} recieve their own card`);
+    //everyone else's spot has their real card
+    for (const p of view.players) {
+      if (p.id !== view.youId) assert.ok(p.card, `${me.name} can't see ${p.name}'s card`);
+    }
+    //my card name is nowhere in the raw message
+    const myCard = cardOf.get(me.id)!;
+    assert.equal(JSON.stringify(view).includes(`"${myCard}"`), false, `"${myCard}" leaked to ${me.name}`);
   }
 
   // Everyone was dealt a different card.
