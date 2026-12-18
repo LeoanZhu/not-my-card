@@ -94,3 +94,25 @@ For now the host picks from built-in categories of 24 cards each. Custom lists a
 ### Starting and locking the room
 
 Start works only when there are 2 to 7 players and the host has picked a category and a timer. Once the game starts, settings are locked and the room no longer adds players: anyone who joins with the code becomes a spectator, sees the game, and plays from the next game. Spectators don't count toward the 7-player limit (they have their own limit of 7). If every player leaves mid-game, the room goes back to the lobby and the spectators become players.
+
+## M3: hidden cards and the picture board
+
+### Dealing: shuffle the deck, deal from the top
+
+Every player's card is random, and no two players get the same card. The server shuffles a copy of the category's 24 cards (Fisher-Yates) and hands card 1 to player 1, card 2 to player 2, and so on, like dealing from a real deck. Shuffling a copy matters: the category list is shared by every room, so shuffling it in place would scramble it for everyone. Spectators aren't dealt a card. Cards are dealt when the host presses Start, before anyone is sent the new view, so the first "playing" view already has everyone's cards in it.
+
+### Where the card lives, and how it's hidden
+
+Each `Player` on the server has a `card` field. When the server builds a view for a player, every other player's spot shows their card, and the viewer's own spot says `card: null`. That one line in `toPublic` is the hidden-card rule, and since `buildView` is the only way room data leaves the server, it's the only place the rule has to live. The browser doesn't hide anything: there's no "if it's me, don't show it" in the UI, because the card was never sent. Hiding it in the browser wouldn't help, since anyone can read the raw message in the Network tab.
+
+### Spectators see every card
+
+A late joiner sees every player's card. This is a casual game among friends, so it's a deliberate trade-off: a player could open a second tab, join as a spectator and see their own card, but stopping that would need accounts, which the game doesn't have.
+
+### The test that proves no one gets their own card
+
+`server/src/server.test.ts` starts the real server, connects four fake browsers, and presses Start. For the message each one receives, it checks three things: their own spot has `card: null`, every other spot has a card, and their own card's name appears nowhere in the raw message. That last check works because the message only carries the category id; the browser builds the 24-card board from the shared category list, so a card name in the message can only mean a leak. `rooms.test.ts` also checks `buildView` directly, for every player in the room.
+
+### Pictures
+
+Every card is a picture and its name together. The pictures are the same for every player, so they aren't secret: they're plain files in `client/public/cards/`, named after the card (`Ice cream` becomes `ice-cream.png`), and the browser finds the right one from the name. If a picture is missing, the card shows just the name, which matters for AI-made categories later (M8). The pictures are from Microsoft's Fluent Emoji (3D style, MIT license); `client/public/cards/README.md` lists which picture each card uses. Countries and a few jobs use a symbol, such as a maple leaf for Canada, because the set has no flags.

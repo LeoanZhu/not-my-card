@@ -6,7 +6,7 @@
 // so a typo in an event name or payload becomes a compile error on both sides.
 //
 // Only put things here that are SAFE to send to a browser. The full Room
-// (with socket ids now, secret cards in M3) lives in server/src/rooms.ts.
+// (with socket ids and everyone's secret card) lives in server/src/rooms.ts.
 
 import type { Settings } from "./settings.js";
 
@@ -17,6 +17,10 @@ export interface PublicPlayer {
     id: string;
     name: string;
     points: number; // shown under each name; scoring starts in M5
+    // M3: the card this player was dealt. null in TWO cases:
+    //   - it's YOUR card (the server never sends you your own card)
+    //   - no card dealt yet (lobby) or you're a spectator
+    card: string | null;
 }
 
 // M2: "lobby" = host is setting up, "playing" = Start was pressed.
@@ -68,7 +72,7 @@ export interface ClientToServerEvents {
   // M2, host only. The browser sends the WHOLE settings object every time;
   // the server checks every field and replaces the old settings.
   "room:settings": (settings: Settings, ack: (res: ActionResult) => void) => void;
-  // M2, host only. Locks the room. (Dealing cards comes in M3.)
+  // M2, host only. Locks the room. M3: also deals every player a card.
   "room:start": (ack: (res: ActionResult) => void) => void;
 }
 

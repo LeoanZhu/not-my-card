@@ -4,7 +4,9 @@
 import { randomUUID } from "node:crypto";
 import {
   DEFAULT_SETTINGS,
+  findCategory,
   type Phase,
+  type PublicPlayer,
   type RoomView,
   type Settings,
 } from "@card-guess/shared";
@@ -18,6 +20,9 @@ export interface Player {
   socketId: string; // current connection, changes on refresh
   name: string;
   points: number; // starts at 0, changes in M5
+  // M3: the secret card. null before the game starts and for spectators.
+  // This is the ONE field that buildView must hide from its owner.
+  card: string | null;
 }
 
 export interface Room {
@@ -38,7 +43,7 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
 export function newPlayer(socketId: string, name: string): Player {
-  return { id: randomUUID(), socketId, name, points: 0 };
+  return { id: randomUUID(), socketId, name, points: 0, card: null };
 }
 
 // A fresh room in the lobby with default settings. The creator is host.
@@ -74,24 +79,32 @@ export function uniqueCode(): string {
   return code;
 }
 
-// Decides what ONE player is allowed to see. Return a RoomView with the
-// room's code and hostId, the players as { id, name } only (use .map), and
-// youId = playerId. In M3, hiding your own card becomes one more line here.
+// Decides what ONE player is allowed to see. This is the only way room data
+// leaves the server, so it's the only place the hidden-card rule has to live.
 export function buildView(room: Room, playerId: string): RoomView {
   return {
     code: room.code,
     hostId: room.hostId,
-    players: room.players.map(toPublic),
+    players: room.players.map((p) => toPublic(p, playerId)),
     youId: playerId,
     phase: room.phase,
     settings: room.settings,
-    spectators: room.spectators.map(toPublic),
+    spectators: room.spectators.map((p) => toPublic(p, playerId)),
   };
 }
 
-// The safe copy of a player: no socketId.
-function toPublic(p: Player) {
-  return { id: p.id, name: p.name, points: p.points };
+// The safe copy of a player, as seen by the player with id viewerId.
+// No socketId, ever.
+//
+// TODO (Leona) 3: hide the viewer's own card. THIS is the hidden-card rule.
+// Return { id, name, points, card } where card is:
+//   - null if this player IS the viewer (p.id === viewerId)
+//   - otherwise p.card (their real card, or null if none was dealt)
+// Building block, the "ternary" (a one-line if/else that gives a value):
+//   condition ? valueIfTrue : valueIfFalse
+//   e.g.  age >= 18 ? "adult" : "kid"
+export function toPublic(p: Player, viewerId: string): PublicPlayer {
+  throw new Error("TODO (Leona) 3: toPublic");
 }
 
 // Everyone in the room, players and spectators, e.g. for sending views.
@@ -115,6 +128,33 @@ export function startProblem(room: Room): string | null {
   return null;
 }
 
+// TODO (Leona) 1: return a shuffled COPY of the list.
+// Don't change `items` itself: it's the category's own list, shared by every
+// room. Fisher-Yates shuffle, in words:
+//   1. make a copy:            const copy = [...items];
+//   2. walk i from the LAST index down to 1 (for loop with i--)
+//   3. pick a random j from 0 to i:   Math.floor(Math.random() * (i + 1))
+//   4. swap copy[i] and copy[j]:      [copy[i], copy[j]] = [copy[j], copy[i]];
+//   5. return copy
+// <T> means "a list of anything": shuffle works on strings, numbers, etc.
+export function shuffle<T>(items: T[]): T[] {
+  throw new Error("TODO (Leona) 1: shuffle");
+}
+
+// TODO (Leona) 2: deal every player one card, no two the same.
+// Your design: shuffle the deck, then deal from the top.
+//   1. find the category: findCategory(room.settings.categoryId)
+//      categoryId can be null, and findCategory can return undefined. If
+//      there's no category, throw an Error (startProblem should have stopped
+//      this, so reaching it is a bug).
+//   2. const deck = shuffle(category.items)
+//   3. player number i gets deck[i]. Hint:
+//        room.players.forEach((player, i) => { ... })
+//   Spectators don't get a card.
+export function dealCards(room: Room): void {
+  throw new Error("TODO (Leona) 2: dealCards");
+}
+
 // Take a player out of a room.
 //   1. remove them from room.players (hint: .filter)
 //   2. if nobody is left, delete the room from `rooms`
@@ -133,6 +173,8 @@ export function removePlayer(room: Room, playerId: string): void {
     room.players = room.spectators;
     room.spectators = [];
     room.phase = "lobby";
+    // back in the lobby nobody holds a card (spectators never had one)
+    for (const p of room.players) p.card = null;
   }
   if (room.hostId === playerId) {
     room.hostId = room.players[0].id;
