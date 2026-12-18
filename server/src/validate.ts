@@ -38,24 +38,27 @@ export function cleanCode(raw: unknown): string | null {
   return code;
 }
 
-// TODO (Leona) 1: cleanSettings
-// Returns clean Settings, or null if ANY field is wrong. Same order as above:
-// shape first, then the value.
-//   - raw must be an object and not null (same check as your M1 handlers)
-//   - categoryId: null (not picked yet) OR a string that findCategory() knows
-//   - timerSeconds: null (not picked yet) OR a number in TIMER_OPTIONS
-//   - rounds: a number in ROUND_OPTIONS (never null, it has a default)
-// Build the result from ONLY these 3 fields, don't return raw itself, so
-// extra fields a cheater adds (like hostId) are dropped.
-//
-// Building blocks:
-//   const { categoryId, timerSeconds, rounds } = raw as Record<string, unknown>;
-//       -> pulls 3 fields out of raw. Record<string, unknown> means "an object
-//          whose fields could be anything", so TypeScript makes you check them.
-//   TIMER_OPTIONS.includes(timerSeconds)    -> true if it's one of the presets
-//   findCategory(categoryId)                -> the category, or undefined
-//   return { categoryId, timerSeconds, rounds };
-// Tests: server/src/validate.test.ts (the "cleanSettings" ones).
+//setting check
+//raw: unknown means whatever the browser sent, validate the info 
 export function cleanSettings(raw: unknown): Settings | null {
-  throw new Error("TODO (Leona) 1: cleanSettings");
+  //checks the shape of the data the browser sent 
+  if (raw === null || typeof raw !== "object") return null;
+  //destructuring, pulls these fields out of raw into 3 variabels
+  //if a field is missing, the variabele is undefined
+  const { categoryId, timerSeconds, rounds } = raw as Record<string, unknown>;
+  //check the timer the host pick, check if its a number
+  //or check if the selection is from the preset
+  if (timerSeconds !== null) {
+    if (typeof timerSeconds !== "number") return null;
+    if (!TIMER_OPTIONS.includes(timerSeconds)) return null;
+  }
+  //check the category id the host picks, check if it is a string
+  //and check if the category id exist.
+  if (categoryId !== null) {
+    if (typeof categoryId !== "string" || !findCategory(categoryId)) return null;
+  }
+  //check if rounds is a number and if it is chosen from preset
+  if (typeof rounds !== "number" || !ROUND_OPTIONS.includes(rounds)) return null;
+  //everything passed, a new object is built from these fields
+  return { categoryId, timerSeconds, rounds };
 }

@@ -80,18 +80,21 @@ function leaveRoom(socket: GameSocket) {
   if (rooms.has(roomCode)) sendViews(room);
 }
 
-// TODO (Leona) 3: hostRoom
-// Every host-only event calls this first. Return the sender's room if the
-// sender is its host, otherwise null.
-//   1. read roomCode and playerId from socket.data (like leaveRoom does).
-//      NEVER from the payload: the browser can type anything there, but
-//      socket.data was written by the server when they created or joined.
-//   2. if either is missing, return null (not in a room)
-//   3. look the room up in `rooms`; if it's gone, return null
-//   4. if room.hostId isn't this playerId, return null
-//   5. return the room
+//create room
 function hostRoom(socket: GameSocket): Room | null {
-  throw new Error("TODO (Leona) 3: hostRoom");
+  //read and assign roomCode and playerId to variables
+  const roomCode = socket.data.roomCode;
+  const playerId = socket.data.playerId;
+  //if either is missing return null
+  if (!roomCode || !playerId) return null;
+  //read and assign roomCode to variable
+  const room = rooms.get(roomCode)
+  //if room doen't exist return null
+  if (!room) return null;
+  //if the hostId doesn't match the playerId return null
+  if (room.hostId !== playerId) return null;
+  //creates room 
+  return room;
 }
 
 //server listens for new connections
@@ -179,9 +182,15 @@ io.on("connection", (socket) => {
     //     MAX_SPECTATORS of them
     // Hint: an if/else on room.phase. The 7-player limit only applies to the
     // lobby branch.
-    if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max player reached"});
     const player = newPlayer(socket.id, name)
-    room.players.push(player);
+    if (room.phase === "lobby") {
+      if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max players reached"});
+      room.players.push(player);
+    }
+    else {
+      if (room.spectators.length >= MAX_SPECTATORS) return ack({ ok: false, error: "max spectators reached"})
+      room.spectators.push(player)
+    }
     //remember on the socket, roomCode and playerId and then join broadcast group
     socket.data.roomCode =room.code;
     socket.data.playerId = player.id;
@@ -193,29 +202,44 @@ io.on("connection", (socket) => {
     sendViews(room);
   });
 
-  // TODO (Leona) 5: the host changes the settings
-  // payload is the WHOLE settings object. Steps, each refusal with ack({ ok: false, error }):
-  //   1. no ack function -> just return (same as M1)
-  //   2. hostRoom(socket) is null -> refuse ("Only the host can change settings")
-  //   3. room.phase isn't "lobby" -> refuse (settings lock at Start)
-  //   4. cleanSettings(payload) is null -> refuse ("Invalid settings")
-  //   5. save the clean settings on the room, ack({ ok: true }),
-  //      and sendViews(room) so everyone sees the change
-  // This is the M2 "done when": a non-host edit and a bad setting are both rejected.
+  //checks room settings
   socket.on("room:settings", (payload, ack) => {
     if (typeof ack !== "function") return;
-    ack({ ok: false, error: "TODO (Leona) 5: room:settings" });
+    //uses scoket.data that reutns this player's room if they are the host
+    const room = hostRoom(socket);
+    //if not host or not room, reject
+    if (room === null) return ack({ ok: false, error: "Only the host can change settings"}) 
+    //setting lock once the game starts
+    if (room.phase !== "lobby") return ack({ ok: false, error: "game in process"})
+    //runs a setting field check
+    const settings = cleanSettings(payload);
+    //if setting is null reject
+    if (settings === null) return ack({ ok: false, error: "Invalid settings"})
+    //saves the clean settings
+    room.settings = settings;
+    //tell host the change worked
+    ack({ ok: true });
+    //update everyone's view
+    sendViews(room);
   });
 
-  // TODO (Leona) 6: the host presses Start
-  // No payload, only ack. Steps:
-  //   1. no ack function -> return
-  //   2. hostRoom(socket) is null -> refuse
-  //   3. startProblem(room) returns a reason -> refuse with that reason
-  //   4. set room.phase to "playing", ack({ ok: true }), sendViews(room)
+  //run this when the browser presses start
   socket.on("room:start", (ack) => {
     if (typeof ack !== "function") return;
-    ack({ ok: false, error: "TODO (Leona) 6: room:start" });
+    //reads the room
+    const room = hostRoom(socket)
+    //if not the host or not in a room, reject
+    if (room === null) return ack({ ok: false, error: "only the host can start the game"})
+    //returns the reason the game couldn't start
+    const problem = startProblem(room);
+    //send the reason to the host if there is a reason
+    if (problem) return ack({ ok: false, error: problem})
+    //start the game, settings are locked
+    room.phase = "playing"
+    //tell the host it worked
+    ack({ ok: true })
+    //update everyone's view
+    sendViews(room)
   });
 
   socket.on("room:leave", () => {

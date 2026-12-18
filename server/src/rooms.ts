@@ -99,20 +99,20 @@ export function everyone(room: Room): Player[] {
   return [...room.players, ...room.spectators];
 }
 
-// TODO (Leona) 2: startProblem
-// Says why the game can't start yet, or null if it can. The returned string
-// is shown to the host, so make it helpful ("Pick a category first").
-// Return a reason when:
-//   - the room isn't in the "lobby" phase (already started)
-//   - fewer than MIN_PLAYERS players
-//   - more than MAX_PLAYERS players
-//   - no category picked (settings.categoryId is null)
-//   - no timer picked (settings.timerSeconds is null). Careful: 0 means "off"
-//     and IS a valid pick, so check for null, not "falsy".
-// Spectators don't count as players.
-// Tests: server/src/rooms.test.ts (the "startProblem" ones).
+//returns string (error) or null (continue)
 export function startProblem(room: Room): string | null {
-  throw new Error("TODO (Leona) 2: startProblem");
+  //room is either in lobby or playing
+  if (room.phase !== "lobby") return "The game has already started"
+  //If not enough players
+  if (room.players.length < MIN_PLAYERS) return "Not enough players"
+  //If full room
+  if (room.players.length > MAX_PLAYERS) return "Room is full"
+  //No category set
+  if (room.settings.categoryId === null) return "Category is not set";
+  //no timer set
+  if (room.settings.timerSeconds === null) return "Timer is not set";
+  //success, no problem detected, start the game
+  return null;
 }
 
 // Take a player out of a room.
