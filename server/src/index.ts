@@ -6,14 +6,18 @@ import type {
 } from "@card-guess/shared";
 import {
   MAX_PLAYERS,
+  MAX_SPECTATORS,
   buildView,
+  everyone,
   newPlayer,
+  newRoom,
   removePlayer,
   rooms,
+  startProblem,
   uniqueCode,
   type Room,
 } from "./rooms.js";
-import { cleanCode, cleanName } from "./validate.js";
+import { cleanCode, cleanName, cleanSettings } from "./validate.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
@@ -48,8 +52,9 @@ const io = new Server<
 // Send every player in the room THEIR OWN view, one socket at a time.
 // We can't use io.to(code).emit(...) because each view has a different youId
 // (and in M3, a different hidden card).
+// M2: spectators get a view too, so loop over everyone().
 function sendViews(room: Room) {
-  for (const player of room.players) {
+  for (const player of everyone(room)) {
     io.to(player.socketId).emit("room:update", buildView(room, player.id));
   }
 }
@@ -73,6 +78,23 @@ function leaveRoom(socket: GameSocket) {
   removePlayer(room, playerId);
   //if room still exist, send everyone their updated view
   if (rooms.has(roomCode)) sendViews(room);
+}
+
+//create room
+function hostRoom(socket: GameSocket): Room | null {
+  //read and assign roomCode and playerId to variables
+  const roomCode = socket.data.roomCode;
+  const playerId = socket.data.playerId;
+  //if either is missing return null
+  if (!roomCode || !playerId) return null;
+  //read and assign roomCode to variable
+  const room = rooms.get(roomCode)
+  //if room doen't exist return null
+  if (!room) return null;
+  //if the hostId doesn't match the playerId return null
+  if (room.hostId !== playerId) return null;
+  //creates room 
+  return room;
 }
 
 //server listens for new connections
@@ -112,7 +134,7 @@ io.on("connection", (socket) => {
     //make the player: new permanent id, current socketId and clean name
     const player = newPlayer(socket.id, name)
     //build the room with the code, creater is the host and the only player
-    const room: Room = { code: uniqueCode(), hostId: player.id, players: [player] }
+    const room = newRoom(uniqueCode(), player)
     //save the room into rooms map, so others can find it by code
     rooms.set(room.code, room)
     //write on socket, you're this player, in this room
@@ -149,13 +171,26 @@ io.on("connection", (socket) => {
     //lookup room in the rooms map by code
     const room = rooms.get(code);
     if (!room) return ack({ ok: false, error: "Room not found" });
-    //check the number of players in the room
-    if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max player reached"});
     //.some ask "does any player match" case is included 
-    if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, error: "name taken"}); 
-    //create player and add them into the list of players
+    //M2: check spectators too, so everyone() has unique names
+    if (everyone(room).some((p) => p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, error: "name taken"}); 
+    // TODO (Leona) 4: join as a player OR a spectator
+    // This is still your M1 code. Change it so that:
+    //   - in the "lobby" phase: same as M1 (max-players check, push to players)
+    //   - once the game is "playing": the room is locked, so push the new
+    //     person to room.spectators instead, refusing if there are already
+    //     MAX_SPECTATORS of them
+    // Hint: an if/else on room.phase. The 7-player limit only applies to the
+    // lobby branch.
     const player = newPlayer(socket.id, name)
-    room.players.push(player);
+    if (room.phase === "lobby") {
+      if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max players reached"});
+      room.players.push(player);
+    }
+    else {
+      if (room.spectators.length >= MAX_SPECTATORS) return ack({ ok: false, error: "max spectators reached"})
+      room.spectators.push(player)
+    }
     //remember on the socket, roomCode and playerId and then join broadcast group
     socket.data.roomCode =room.code;
     socket.data.playerId = player.id;
@@ -165,6 +200,46 @@ io.on("connection", (socket) => {
     //send everyone in the room their updated view, so the players
     //already in sees the new player
     sendViews(room);
+  });
+
+  //checks room settings
+  socket.on("room:settings", (payload, ack) => {
+    if (typeof ack !== "function") return;
+    //uses scoket.data that reutns this player's room if they are the host
+    const room = hostRoom(socket);
+    //if not host or not room, reject
+    if (room === null) return ack({ ok: false, error: "Only the host can change settings"}) 
+    //setting lock once the game starts
+    if (room.phase !== "lobby") return ack({ ok: false, error: "game in process"})
+    //runs a setting field check
+    const settings = cleanSettings(payload);
+    //if setting is null reject
+    if (settings === null) return ack({ ok: false, error: "Invalid settings"})
+    //saves the clean settings
+    room.settings = settings;
+    //tell host the change worked
+    ack({ ok: true });
+    //update everyone's view
+    sendViews(room);
+  });
+
+  //run this when the browser presses start
+  socket.on("room:start", (ack) => {
+    if (typeof ack !== "function") return;
+    //reads the room
+    const room = hostRoom(socket)
+    //if not the host or not in a room, reject
+    if (room === null) return ack({ ok: false, error: "only the host can start the game"})
+    //returns the reason the game couldn't start
+    const problem = startProblem(room);
+    //send the reason to the host if there is a reason
+    if (problem) return ack({ ok: false, error: problem})
+    //start the game, settings are locked
+    room.phase = "playing"
+    //tell the host it worked
+    ack({ ok: true })
+    //update everyone's view
+    sendViews(room)
   });
 
   socket.on("room:leave", () => {

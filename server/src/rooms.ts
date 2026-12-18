@@ -2,21 +2,32 @@
 // Nothing in this file is sent to a browser directly: buildView() decides
 // what each player is allowed to see.
 import { randomUUID } from "node:crypto";
-import type { RoomView } from "@card-guess/shared";
+import {
+  DEFAULT_SETTINGS,
+  type Phase,
+  type RoomView,
+  type Settings,
+} from "@card-guess/shared";
 
-export const MIN_PLAYERS = 2; // used in M2 when the host starts the game
+export const MIN_PLAYERS = 2; // Start needs at least this many
 export const MAX_PLAYERS = 7;
+export const MAX_SPECTATORS = 7; // so a room can't be flooded with watchers
 
 export interface Player {
   id: string; // our own id, never changes (survives refresh in M7)
   socketId: string; // current connection, changes on refresh
   name: string;
+  points: number; // starts at 0, changes in M5
 }
 
 export interface Room {
   code: string;
   hostId: string; // a Player.id, NOT a socket id
   players: Player[]; // in join order, so players[0] joined earliest
+  // M2
+  phase: Phase;
+  settings: Settings;
+  spectators: Player[]; // joined after Start; they play from the next game
 }
 
 // All rooms, looked up by code. In memory: a server restart wipes them.
@@ -27,7 +38,19 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
 export function newPlayer(socketId: string, name: string): Player {
-  return { id: randomUUID(), socketId, name };
+  return { id: randomUUID(), socketId, name, points: 0 };
+}
+
+// A fresh room in the lobby with default settings. The creator is host.
+export function newRoom(code: string, host: Player): Room {
+  return {
+    code,
+    hostId: host.id,
+    players: [host],
+    phase: "lobby",
+    settings: { ...DEFAULT_SETTINGS }, // a copy, so rooms never share one object
+    spectators: [],
+  };
 }
 
 // Building blocks:
@@ -58,21 +81,60 @@ export function buildView(room: Room, playerId: string): RoomView {
   return {
     code: room.code,
     hostId: room.hostId,
-    players: room.players.map((p) => ({ id: p.id, name: p.name })),
+    players: room.players.map(toPublic),
     youId: playerId,
+    phase: room.phase,
+    settings: room.settings,
+    spectators: room.spectators.map(toPublic),
   };
+}
+
+// The safe copy of a player: no socketId.
+function toPublic(p: Player) {
+  return { id: p.id, name: p.name, points: p.points };
+}
+
+// Everyone in the room, players and spectators, e.g. for sending views.
+export function everyone(room: Room): Player[] {
+  return [...room.players, ...room.spectators];
+}
+
+//returns string (error) or null (continue)
+export function startProblem(room: Room): string | null {
+  //room is either in lobby or playing
+  if (room.phase !== "lobby") return "The game has already started"
+  //If not enough players
+  if (room.players.length < MIN_PLAYERS) return "Not enough players"
+  //If full room
+  if (room.players.length > MAX_PLAYERS) return "Room is full"
+  //No category set
+  if (room.settings.categoryId === null) return "Category is not set";
+  //no timer set
+  if (room.settings.timerSeconds === null) return "Timer is not set";
+  //success, no problem detected, start the game
+  return null;
 }
 
 // Take a player out of a room.
 //   1. remove them from room.players (hint: .filter)
 //   2. if nobody is left, delete the room from `rooms`
 //   3. otherwise, if they were host, the earliest joiner (players[0]) is host
+//   M2: the person leaving might be a spectator, so filter both lists.
+//   If the last PLAYER leaves but spectators remain, the game can't go on:
+//   the room goes back to the lobby and the spectators become players.
 export function removePlayer(room: Room, playerId: string): void {
   room.players = room.players.filter((p) => p.id !== playerId);
-  if (room.players.length === 0) {
+  room.spectators = room.spectators.filter((p) => p.id !== playerId);
+  if (room.players.length === 0 && room.spectators.length === 0) {
     rooms.delete(room.code);
+    return;
   }
-  else if (room.hostId === playerId) {
+  if (room.players.length === 0) {
+    room.players = room.spectators;
+    room.spectators = [];
+    room.phase = "lobby";
+  }
+  if (room.hostId === playerId) {
     room.hostId = room.players[0].id;
   }
 }

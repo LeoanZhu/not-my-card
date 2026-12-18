@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test --test-timeout=10000 \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@card-guess/shared": "*",
@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.16",
     "typescript": "~7.0.2"
   }

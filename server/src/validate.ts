@@ -9,6 +9,12 @@
 //   3. check the cleaned VALUE (empty? too long?)
 // Skipping step 1 is the M0 crash: calling .trim() on null throws.
 
+import {
+  ROUND_OPTIONS,
+  TIMER_OPTIONS,
+  findCategory,
+  type Settings,
+} from "@card-guess/shared";
 import { CODE_LENGTH } from "./rooms.js";
 
 export const MAX_NAME_LENGTH = 20;
@@ -30,4 +36,29 @@ export function cleanCode(raw: unknown): string | null {
   const code = raw.trim().toUpperCase();
   if (code.length !== CODE_LENGTH) return null;
   return code;
+}
+
+//setting check
+//raw: unknown means whatever the browser sent, validate the info 
+export function cleanSettings(raw: unknown): Settings | null {
+  //checks the shape of the data the browser sent 
+  if (raw === null || typeof raw !== "object") return null;
+  //destructuring, pulls these fields out of raw into 3 variabels
+  //if a field is missing, the variabele is undefined
+  const { categoryId, timerSeconds, rounds } = raw as Record<string, unknown>;
+  //check the timer the host pick, check if its a number
+  //or check if the selection is from the preset
+  if (timerSeconds !== null) {
+    if (typeof timerSeconds !== "number") return null;
+    if (!TIMER_OPTIONS.includes(timerSeconds)) return null;
+  }
+  //check the category id the host picks, check if it is a string
+  //and check if the category id exist.
+  if (categoryId !== null) {
+    if (typeof categoryId !== "string" || !findCategory(categoryId)) return null;
+  }
+  //check if rounds is a number and if it is chosen from preset
+  if (typeof rounds !== "number" || !ROUND_OPTIONS.includes(rounds)) return null;
+  //everything passed, a new object is built from these fields
+  return { categoryId, timerSeconds, rounds };
 }

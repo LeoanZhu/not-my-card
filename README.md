@@ -70,3 +70,27 @@ Every payload is checked in the same order: shape first (is it a string?), then 
 ### Acknowledgements for errors
 
 Create and join reply through a Socket.IO acknowledgement (a callback tied to that one request), not a separate error event. The client always knows which action failed, and errors arrive one way. The reply is a union type, so TypeScript won't let the client read the room until it has checked `ok`.
+
+## M2: category, game settings, player limits
+
+### Only the host can change the game, and the server decides who the host is
+
+Every host-only event (`room:settings`, `room:start`) starts with the same check: the server reads the sender's player id from `socket.data` and compares it to `room.hostId`. It never reads a host id or an "I am host" flag from the payload, because the browser can put anything there. `socket.data` was written by the server when that socket created or joined the room, so it can't be faked. The client hides the host controls from other players, but that's only for tidiness: the server check is what stops a cheater.
+
+### Settings are presets, so validation is "is it one of the options?"
+
+The host can't type numbers. The turn timer is a slider with six stops (off, 50, 100, 150, 200, 250 seconds), and the number of rounds is 1, 3 or 5. The option lists live in `shared/`, so the slider and the server's check read the same list. Anything else (a timer of 99, a string, a missing field) is rejected, and the server builds the saved settings from only the known fields, so extra fields a cheater adds are dropped.
+
+There's no target score. A game lasts the number of rounds the host picked, then everyone sees a leaderboard. Points are shown under each player's name.
+
+### Scoring rule (built in M5)
+
+Everyone who guesses correctly scores, except the last player to guess, who gets 0. First place always gets 15, and the places between are evenly spaced: with 2 players it's 15 and 0, with 4 it's 15, 10, 5, 0, and with 6 it's 15, 12, 9, 6, 3, 0. Keeping first place at 15 means winning a small game still feels worth it.
+
+### Built-in categories
+
+For now the host picks from built-in categories of 24 cards each. Custom lists and the AI generator come later (M8). Every player sees the chosen category, because every player's board shows all of its cards. What has to stay secret is which card each player was dealt, and that never leaves the server (M3).
+
+### Starting and locking the room
+
+Start works only when there are 2 to 7 players and the host has picked a category and a timer. Once the game starts, settings are locked and the room no longer adds players: anyone who joins with the code becomes a spectator, sees the game, and plays from the next game. Spectators don't count toward the 7-player limit (they have their own limit of 7). If every player leaves mid-game, the room goes back to the lobby and the spectators become players.
