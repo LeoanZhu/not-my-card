@@ -1,4 +1,4 @@
-// End-to-end checks of the M2 and M3 "done when": the real server, real sockets.
+// End-to-end checks of the M2, M3 and M4 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
@@ -13,6 +13,7 @@ import type {
   ServerToClientEvents,
   Settings,
 } from "@card-guess/shared";
+import { findCategory } from "@card-guess/shared";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -22,7 +23,7 @@ const clients: Client[] = [];
 
 before(async () => {
   server = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01" }, // M4: 50 s turn = 0.5 s
     stdio: ["ignore", "pipe", "inherit"],
   });
   // Wait until the server prints that it's listening.
@@ -196,4 +197,116 @@ test("a late joiner (spectator) sees every player's card", async () => {
   assert.ok(res.ok);
   assert.equal(res.view.players.length, players.length);
   for (const p of res.view.players) assert.ok(p.card, `spectator can't see ${p.name}'s card`);
+});
+
+// ---------- M4: turns, Next, flipping, the server timer ----------
+
+const flip = (c: Client, item: unknown) =>
+  new Promise<ActionResult>((resolve) => c.emit("card:flip", { item } as { item: string }, resolve));
+const next = (c: Client) => new Promise<ActionResult>((resolve) => c.emit("turn:next", resolve));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Start a game and return everyone's first "playing" view.
+async function startedRoom(settings: Settings, ...guestNames: string[]) {
+  const { host, code, players } = await readyRoom(...guestNames);
+  await setSettings(host, settings);
+  await wait(50);
+  const views = players.map((p) => nextUpdate(p.client));
+  assert.equal((await start(host)).ok, true);
+  const first = await Promise.all(views);
+  // client of a player id, so tests can act as "whoever's turn it is"
+  const clientOf = (id: string) => players[first.findIndex((v) => v.youId === id)].client;
+  return { host, code, players, first, clientOf };
+}
+
+const noTimer: Settings = { ...good, timerSeconds: 0 };
+
+test("Start picks a first player and every view agrees on it", async () => {
+  const { first, players } = await startedRoom(noTimer, "Sam", "Ana");
+  const turn = first[0].turnPlayerId;
+  assert.ok(players.some((_, i) => first[i].youId === turn), "turn isn't a player");
+  for (const v of first) assert.equal(v.turnPlayerId, turn);
+  // timer off: no deadline
+  assert.equal(first[0].turnEndsAt, null);
+});
+
+test("only the player whose turn it is can press Next, and turns rotate in seat order", async () => {
+  const { first, players, clientOf } = await startedRoom(noTimer, "Sam", "Ana");
+  const order = first[0].players.map((p) => p.id);
+  let turn = first[0].turnPlayerId!;
+  // someone else pressing Next is refused
+  const other = players.map((p) => p.client).find((c) => c !== clientOf(turn))!;
+  assert.equal((await next(other)).ok, false);
+  // go round the table once and a bit: A -> B -> C -> A
+  for (let step = 0; step < order.length + 1; step++) {
+    const update = nextUpdate(players[0].client);
+    assert.equal((await next(clientOf(turn))).ok, true);
+    const expected = order[(order.indexOf(turn) + 1) % order.length];
+    turn = (await update).turnPlayerId!;
+    assert.equal(turn, expected);
+  }
+});
+
+test("a flip is stored on the server and everyone sees it", async () => {
+  const { players } = await startedRoom(noTimer, "Sam");
+  const [host, sam] = players.map((p) => p.client);
+  const item = findCategory("animals")!.items[0];
+  const samSees = nextUpdate(sam);
+  assert.equal((await flip(host, item)).ok, true);
+  const view = await samSees;
+  const hostSpot = view.players.find((p) => p.name === "Host")!;
+  assert.deepEqual(hostSpot.flipped, [item]);
+  // a later, unrelated update still carries it: it lives on the server
+  const later = nextUpdate(host);
+  await flip(sam, item);
+  assert.deepEqual((await later).players.find((p) => p.name === "Host")!.flipped, [item]);
+});
+
+test("the server refuses bad flips", async () => {
+  const { code, players } = await startedRoom(noTimer, "Sam");
+  const host = players[0].client;
+  const item = findCategory("animals")!.items[0];
+  assert.equal((await flip(host, "Spaceship")).ok, false, "card not on the board");
+  assert.equal((await flip(host, 42)).ok, false, "not a string");
+  assert.equal((await flip(host, item)).ok, true);
+  assert.equal((await flip(host, item)).ok, false, "already flipped (can't flip back up)");
+  const late = await connect();
+  assert.ok((await join(late, code, "Late")).ok);
+  assert.equal((await flip(late, item)).ok, false, "spectators can't flip");
+});
+
+test("when the current player leaves, the turn goes to the next seat", async () => {
+  const { first, players, clientOf } = await startedRoom(noTimer, "Sam", "Ana");
+  const order = first[0].players.map((p) => p.id);
+  const turn = first[0].turnPlayerId!;
+  const expected = order[(order.indexOf(turn) + 1) % order.length];
+  const watcher = players.map((p) => p.client).find((c) => c !== clientOf(turn))!;
+  const update = nextUpdate(watcher);
+  clientOf(turn).emit("room:leave");
+  assert.equal((await update).turnPlayerId, expected);
+});
+
+test("a timeout skips to the next player, and Next cancels the old timer", async () => {
+  // 50 seconds x TIMER_SCALE 0.01 = 500 ms per turn
+  const { first, players, clientOf } = await startedRoom({ ...good, timerSeconds: 50 }, "Sam");
+  const host = players[0].client;
+  const a = first[0].turnPlayerId!;
+  assert.ok(first[0].turnEndsAt, "timer on, so there's a deadline");
+
+  // nobody presses anything: the server skips A after ~500 ms
+  const skipped = await nextUpdate(host);
+  assert.notEqual(skipped.turnPlayerId, a);
+  const b = skipped.turnPlayerId!;
+
+  // B presses Next after 250 ms. If B's old timer weren't cancelled it would
+  // fire at 500 ms and skip A too early.
+  await wait(250);
+  const afterNext = nextUpdate(host);
+  assert.equal((await next(clientOf(b))).ok, true);
+  const v = await afterNext;
+  assert.equal(v.turnPlayerId, a);
+  await wait(350); // 600 ms after B's turn began
+  const stillA = nextUpdate(host);
+  await flip(host, findCategory("animals")!.items[3]); // any action, to get a fresh view
+  assert.equal((await stillA).turnPlayerId, a, "the old timer skipped the new player");
 });

@@ -23,6 +23,9 @@ export interface Player {
   // M3: the secret card. null before the game starts and for spectators.
   // This is the ONE field that buildView must hide from its owner.
   card: string | null;
+  // M4: cards flipped DOWN on this player's board. Public (everyone sees it).
+  // Stored on the server, not in the browser, so a refresh can't lose it (M7).
+  flipped: string[];
 }
 
 export interface Room {
@@ -33,6 +36,9 @@ export interface Room {
   phase: Phase;
   settings: Settings;
   spectators: Player[]; // joined after Start; they play from the next game
+  // M4
+  turnPlayerId: string | null; // whose turn it is (a Player.id), null in the lobby
+  turnEndsAt: number | null; // ms timestamp the turn runs out; null = timer off
 }
 
 // All rooms, looked up by code. In memory: a server restart wipes them.
@@ -43,7 +49,7 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
 export function newPlayer(socketId: string, name: string): Player {
-  return { id: randomUUID(), socketId, name, points: 0, card: null };
+  return { id: randomUUID(), socketId, name, points: 0, card: null, flipped: [] };
 }
 
 // A fresh room in the lobby with default settings. The creator is host.
@@ -55,6 +61,8 @@ export function newRoom(code: string, host: Player): Room {
     phase: "lobby",
     settings: { ...DEFAULT_SETTINGS }, // a copy, so rooms never share one object
     spectators: [],
+    turnPlayerId: null,
+    turnEndsAt: null,
   };
 }
 
@@ -90,6 +98,8 @@ export function buildView(room: Room, playerId: string): RoomView {
     phase: room.phase,
     settings: room.settings,
     spectators: room.spectators.map((p) => toPublic(p, playerId)),
+    turnPlayerId: room.turnPlayerId,
+    turnEndsAt: room.turnEndsAt,
   };
 }
 
@@ -103,6 +113,9 @@ export function toPublic(p: Player, viewerId: string): PublicPlayer {
     points: p.points,
     //if player == person looking the card is hidden (null)
     card: p.id === viewerId ? null : p.card,
+    // M4: flips are public, so everyone gets them. A copy, so a view can
+    // never be used to change the server's list.
+    flipped: [...p.flipped],
   };
 }
 
@@ -154,6 +167,8 @@ export function dealCards(room: Room): void {
   room.players.forEach((player, i) => {
     //give each player the card at their position in the deck, so no duplicates
     player.card = deck[i];
+    //M4: a new deal means a fresh board with nothing flipped
+    player.flipped = [];
   })
 }
 
@@ -165,6 +180,10 @@ export function dealCards(room: Room): void {
 //   If the last PLAYER leaves but spectators remain, the game can't go on:
 //   the room goes back to the lobby and the spectators become players.
 export function removePlayer(room: Room, playerId: string): void {
+  // TODO (Leona) 4: your rule: if it's the leaver's turn, it's now the next
+  // person's turn. One line, using passTurn. Think about WHERE it goes: before
+  // or after the filter below? (Hint: passTurn finds "the next player" from
+  // the current player's seat.)
   room.players = room.players.filter((p) => p.id !== playerId);
   room.spectators = room.spectators.filter((p) => p.id !== playerId);
   if (room.players.length === 0 && room.spectators.length === 0) {
@@ -177,8 +196,48 @@ export function removePlayer(room: Room, playerId: string): void {
     room.phase = "lobby";
     // back in the lobby nobody holds a card (spectators never had one)
     for (const p of room.players) p.card = null;
+    room.turnPlayerId = null;
+    room.turnEndsAt = null;
   }
   if (room.hostId === playerId) {
     room.hostId = room.players[0].id;
   }
+}
+
+// ---------------------------------------------------------------- M4: turns
+
+// TODO (Leona) 1: pick a random player to go first (your rule).
+// Set room.turnPlayerId to that player's id.
+// Building blocks:
+//   Math.floor(Math.random() * room.players.length)  -> a random seat number
+//   room.players[seat].id                            -> that player's id
+// (You wrote the same random-index line in generateCode in M1.)
+export function startTurns(room: Room): void {
+  throw new Error("TODO (Leona) 1: startTurns");
+}
+
+// TODO (Leona) 2: give the turn to the next player in seat order, wrapping
+// from the last seat back to the first. Seat order = room.players order.
+// Building blocks:
+//   room.players.findIndex((p) => p.id === room.turnPlayerId)  -> current seat
+//   (i + 1) % room.players.length   -> the next seat; % wraps 3 back to 0
+//                                      when there are 3 players
+// Why store an id and not a seat number? When someone leaves, everyone after
+// them moves up a seat, so a saved seat number would point at the wrong
+// person. An id always means the same player.
+export function passTurn(room: Room): void {
+  throw new Error("TODO (Leona) 2: passTurn");
+}
+
+// TODO (Leona) 3: why this flip isn't allowed, or null if it is.
+// Return an error string for each of these, in this order:
+//   - the room isn't "playing"
+//   - playerId isn't in room.players (spectators can't flip)
+//   - item isn't a string (it came from the browser, so it's `unknown`)
+//   - item isn't one of the category's cards (look the category up the way
+//     dealCards does, then use .includes)
+//   - the player already flipped it (your rule: no flipping back up)
+// Same "shape first, then the value" order you used for names in M1.
+export function flipProblem(room: Room, playerId: string, item: unknown): string | null {
+  throw new Error("TODO (Leona) 3: flipProblem");
 }

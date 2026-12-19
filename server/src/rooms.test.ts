@@ -5,7 +5,10 @@ import {
   CODE_LENGTH,
   buildView,
   dealCards,
+  flipProblem,
+  passTurn,
   shuffle,
+  startTurns,
   generateCode,
   MAX_PLAYERS,
   newPlayer,
@@ -56,8 +59,8 @@ test("buildView never includes socket ids", () => {
   const view = buildView(room, room.players[1].id);
   assert.equal(JSON.stringify(view).includes("socket-"), false);
   assert.deepEqual(view.players, [
-    { id: room.players[0].id, name: "Leona", points: 0, card: null },
-    { id: room.players[1].id, name: "Sam", points: 0, card: null },
+    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [] },
+    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [] },
   ]);
 });
 
@@ -266,4 +269,84 @@ test("going back to the lobby clears the cards", () => {
   room.spectators.push(watcher);
   removePlayer(room, room.players[0].id);
   assert.equal(room.players[0].card, null);
+});
+
+// ---------- M4: turns and flips ----------
+
+function playingRoom(...names: string[]): Room {
+  const room = makeRoom("TURN", ...names);
+  room.settings.categoryId = "animals";
+  room.phase = "playing";
+  dealCards(room);
+  return room;
+}
+
+test("startTurns gives the first turn to one of the players, at random", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const room = playingRoom("A", "B", "C");
+    startTurns(room);
+    assert.ok(room.players.some((p) => p.id === room.turnPlayerId));
+    seen.add(room.players.find((p) => p.id === room.turnPlayerId)!.name);
+  }
+  assert.equal(seen.size, 3, "not random: someone never went first");
+});
+
+test("passTurn goes to the next seat and wraps from the last seat to the first", () => {
+  const room = playingRoom("A", "B", "C");
+  const [a, b, c] = room.players.map((p) => p.id);
+  room.turnPlayerId = a;
+  passTurn(room);
+  assert.equal(room.turnPlayerId, b);
+  passTurn(room);
+  assert.equal(room.turnPlayerId, c);
+  passTurn(room);
+  assert.equal(room.turnPlayerId, a);
+});
+
+test("if the current player leaves, the next seat gets the turn (wrapping too)", () => {
+  const room = playingRoom("A", "B", "C");
+  const [a, b, c] = room.players.map((p) => p.id);
+  room.turnPlayerId = b;
+  removePlayer(room, b);
+  assert.equal(room.turnPlayerId, c);
+  removePlayer(room, c); // last seat leaves on their turn: back to the first
+  assert.equal(room.turnPlayerId, a);
+});
+
+test("if someone else leaves, the turn stays put", () => {
+  const room = playingRoom("A", "B", "C");
+  const [a, b] = room.players.map((p) => p.id);
+  room.turnPlayerId = b;
+  removePlayer(room, a);
+  assert.equal(room.turnPlayerId, b);
+});
+
+test("flipProblem allows a good flip and refuses bad ones", () => {
+  const room = playingRoom("A", "B");
+  const a = room.players[0];
+  const item = findCategory("animals")!.items[0];
+  assert.equal(flipProblem(room, a.id, item), null);
+  assert.ok(flipProblem(room, a.id, "Spaceship"), "not on the board");
+  assert.ok(flipProblem(room, a.id, 7), "not a string");
+  assert.ok(flipProblem(room, "nobody", item), "not a player");
+  a.flipped.push(item);
+  assert.ok(flipProblem(room, a.id, item), "already flipped");
+  room.phase = "lobby";
+  assert.ok(flipProblem(room, room.players[1].id, item), "not playing");
+});
+
+test("buildView shows everyone's flips, including your own", () => {
+  const room = playingRoom("A", "B");
+  room.players[0].flipped = ["Cat"];
+  const view = buildView(room, room.players[1].id);
+  assert.deepEqual(view.players[0].flipped, ["Cat"]);
+  assert.deepEqual(buildView(room, room.players[0].id).players[0].flipped, ["Cat"]);
+});
+
+test("a new deal clears everyone's flips", () => {
+  const room = playingRoom("A", "B");
+  room.players[0].flipped = ["Cat"];
+  dealCards(room);
+  assert.deepEqual(room.players[0].flipped, []);
 });

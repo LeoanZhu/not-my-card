@@ -316,3 +316,239 @@ input[type="range"] {
   font-weight: 800;
   color: #0071e3;
 }
+
+/* M4: turn bar, the oval table, 3D flip cards (Blueberry Milk colours) */
+:root {
+  --milk: #fbf7ef;
+  --blueberry: #7d9cc4;
+  --blueberry-dark: #3f5680;
+  --blueberry-light: #dfe8f4;
+  --navy: #2e3b5c;
+}
+
+.turn-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 16px;
+  background: var(--blueberry-light);
+  color: var(--navy);
+}
+
+.turn-bar.mine {
+  background: #fff3c9;
+  box-shadow: 0 0 0 3px #f3d77a inset;
+}
+
+.turn-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.turn-who {
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.turn-hint {
+  font-size: 0.85rem;
+  color: #55617d;
+}
+
+.countdown {
+  min-width: 3.2rem;
+  text-align: center;
+  font-family: ui-monospace, monospace;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.countdown.low {
+  color: #c2334d;
+}
+
+.turn-bar button {
+  background: var(--blueberry-dark);
+}
+
+.turn-bar button:disabled {
+  background: #a9b7cf;
+}
+
+.turn-bar button.secondary,
+button.icon {
+  background: #fff;
+  color: var(--navy);
+  padding: 0.5rem 0.65rem;
+}
+
+.oval-wrap {
+  position: relative;
+  height: 440px;
+  margin: 0.5rem 0;
+}
+
+.oval-table {
+  position: absolute;
+  inset: 16% 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, #f3efe4 0%, #e6dcc6 100%);
+  border: 10px solid #c9b48f;
+  box-shadow: 0 10px 0 #b29c75, 0 18px 30px rgb(46 59 92 / 0.18);
+}
+
+.oval-wrap .seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0.4rem 0.5rem;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.85);
+  color: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.oval-wrap .seat.turn {
+  border-color: #f3c94f;
+  box-shadow: 0 0 0 4px rgb(243 201 79 / 0.35);
+}
+
+.oval-wrap .seat.peeking {
+  background: var(--blueberry-light);
+}
+
+.seat-left {
+  font-size: 0.75rem;
+  color: #55617d;
+}
+
+.peek {
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  background: var(--milk);
+}
+
+.peek-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.peek-item {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--blueberry-light);
+  font-size: 0.8rem;
+}
+
+.peek-item.down {
+  background: var(--blueberry-light);
+  color: #8792a8;
+  text-decoration: line-through;
+}
+
+/* Your board: each card stands up a little (tilted back), and flipping
+   tips it forward onto its face so you see the card back. */
+.flip-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.7rem;
+  perspective: 900px;
+}
+
+.flip-card {
+  position: relative;
+  height: 128px;
+  padding: 0;
+  background: none;
+  border-radius: 14px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.flip-card:disabled {
+  background: none;
+  cursor: default;
+}
+
+.flip-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  transform: rotateX(14deg); /* standing, leaning back slightly */
+  transition: transform 0.55s cubic-bezier(0.35, 1.4, 0.5, 1);
+}
+
+.flip-card:not(:disabled):hover .flip-inner {
+  transform: rotateX(4deg) translateY(-4px);
+}
+
+.flip-card.down .flip-inner {
+  transform: rotateX(180deg) scale(0.94);
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.4rem;
+  border-radius: 14px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-face.front {
+  background: #fff;
+  border: 2px solid var(--blueberry-light);
+  box-shadow: 0 6px 0 #c8d5e8, 0 8px 14px rgb(46 59 92 / 0.12);
+}
+
+.flip-face.front img {
+  width: 56px;
+  height: 56px;
+}
+
+.flip-face.back {
+  transform: rotateX(180deg);
+  background:
+    radial-gradient(circle at 30% 35%, rgb(255 255 255 / 0.55) 0 10px, transparent 11px),
+    radial-gradient(circle at 70% 65%, rgb(255 255 255 / 0.4) 0 8px, transparent 9px),
+    repeating-linear-gradient(45deg, var(--blueberry) 0 8px, #8eabd0 8px 16px);
+  border: 3px solid #fff;
+  box-shadow: 0 3px 8px rgb(46 59 92 / 0.2);
+}
+
+.back-cloud {
+  width: 44px;
+  height: 22px;
+  border-radius: 22px;
+  background: var(--milk);
+  box-shadow: 12px -10px 0 2px var(--milk), -10px -6px 0 -2px var(--milk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-inner {
+    transition: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .oval-wrap {
+    height: 380px;
+  }
+  .oval-wrap .seat .tile.small img {
+    width: 36px;
+    height: 36px;
+  }
+}

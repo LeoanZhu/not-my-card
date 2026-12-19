@@ -116,3 +116,29 @@ A late joiner sees every player's card. This is a casual game among friends, so 
 ### Pictures
 
 Every card is a picture and its name together. The pictures are the same for every player, so they aren't secret: they're plain files in `client/public/cards/`, named after the card (`Ice cream` becomes `ice-cream.png`), and the browser finds the right one from the name. If a picture is missing, the card shows just the name, which matters for AI-made categories later (M8). The pictures are from Microsoft's Fluent Emoji (3D style, MIT license); `client/public/cards/README.md` lists which picture each card uses. Countries and a few jobs use a symbol, such as a maple leaf for Canada, because the set has no flags.
+
+## M4: turns, Next, card flipping, the server timer
+
+### Turns go round the table
+
+When the host presses Start, the server picks a random player to go first, and turns then go round in seat order (the order players joined), wrapping from the last seat back to the first. Only the player whose turn it is can press Next: the server compares the sender's id from `socket.data` with `room.turnPlayerId`, the same way the host check works, so a browser can't end someone else's turn. In M5, Guess follows the same rule.
+
+The room stores whose turn it is as a player id, not a seat number. When someone leaves, everyone after them moves up a seat, so a saved seat number would suddenly point at a different person. If the player whose turn it is leaves, the turn goes to the next seat, and that player gets a full timer.
+
+### Flips are stored on the server, and they're public
+
+Each player has a `flipped` list of the cards they've flipped down. You can flip a card at any time, not only on your turn, but you can't flip it back up. The server refuses a flip from a spectator, a card that isn't on the board, or a card that's already down.
+
+Flips live on the server, not in the browser. The board in the browser only shows what the server's view says, so a refresh can't lose them once reconnecting is built (M7). Flips are also public: everyone sees how many cards each player has left, and can tap a seat to see which cards that player has ruled out. That's safe because a player's flips are only their guesses about their own card, never the card itself.
+
+### The server owns the timer
+
+When a turn starts, the server sets a `setTimeout` for the turn length. If it fires, the server skips to the next player with no penalty. The countdown in the browser is only a display, so a cheater who stops it doesn't get more time.
+
+The server sends the deadline (`turnEndsAt`, a timestamp) instead of "seconds left". Every browser counts down to the same moment, and a message that arrives late doesn't add time. The trade-off is that a device with a wrong clock shows the wrong countdown, but the turn still ends on time because the server decides.
+
+Every new turn first cancels the old turn's timer. Without that, pressing Next early would leave the old timer running, and it would skip the next player partway through their turn. With the timer set to off, there's no timer and no deadline, and the turn lasts until Next.
+
+### Flip animation and sound
+
+Cards on your board stand up slightly and tip over onto their face when you flip them, using CSS 3D transforms (`perspective` and `rotateX`). The sound is made in the browser with the Web Audio API, so there's no sound file to license, and the mute button is remembered across refreshes.

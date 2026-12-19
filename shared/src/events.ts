@@ -21,6 +21,10 @@ export interface PublicPlayer {
     //   - it's YOUR card (the server never sends you your own card)
     //   - no card dealt yet (lobby) or you're a spectator
     card: string | null;
+  // M4: the cards this player has flipped DOWN on their board (ruled out).
+  // Public on purpose (Leona's rule): everyone sees each player's flips and
+  // how many cards they have left. Cards left = category size - flipped.length.
+  flipped: string[];
 }
 
 // M2: "lobby" = host is setting up, "playing" = Start was pressed.
@@ -38,6 +42,13 @@ export interface RoomView {
     phase: Phase;
     settings: Settings; // everyone sees them, only the host can change them
     spectators: PublicPlayer[]; // joined after Start, play from the next game
+  // M4: whose turn it is (a player id), null in the lobby.
+  turnPlayerId: string | null;
+  // M4: when the current turn runs out, as a timestamp in milliseconds
+  // (Date.now() style). null when the timer is off or in the lobby.
+  // An END TIME instead of "seconds left", so every browser counts down to
+  // the same moment and a message that arrives late doesn't add time.
+  turnEndsAt: number | null;
 }
 
 //the sever's answer to create or join
@@ -74,6 +85,11 @@ export interface ClientToServerEvents {
   "room:settings": (settings: Settings, ack: (res: ActionResult) => void) => void;
   // M2, host only. Locks the room. M3: also deals every player a card.
   "room:start": (ack: (res: ActionResult) => void) => void;
+
+  // M4: end your turn. Only works on your own turn.
+  "turn:next": (ack: (res: ActionResult) => void) => void;
+  // M4: flip one card on your board face down. Any time, but never back up.
+  "card:flip": (payload: { item: string }, ack: (res: ActionResult) => void) => void;
 }
 
 //messages the server can send
