@@ -9,11 +9,12 @@ export const TIMER_OPTIONS = [0, 50, 100, 150, 200, 250];
 // How many rounds a game lasts. After the last round: leaderboard.
 export const ROUND_OPTIONS = [1, 3, 5];
 
-// Scoring (built in M5). Leona's rule, 2026-12-17: first place always gets
+// Scoring (M5). Leona's rule, 2026-12-17: first place always gets
 // 15, the LAST player to guess gets 0, and the places between are evenly
 // spaced. 2 players: 15, 0. 4 players: 15, 10, 5, 0. 6: 15, 12, 9, 6, 3, 0.
+// Uneven splits round up. 7: 15, 13, 10, 8, 5, 3, 0.
 export const FIRST_PLACE_POINTS = 15;
-export const WRONG_GUESS_PENALTY = 3; // still to confirm in M5
+export const WRONG_GUESS_PENALTY = 3; // confirmed 2026-12-24; scores can go below zero
 
 export interface Settings {
   categoryId: string | null; // null = host hasn't picked one yet

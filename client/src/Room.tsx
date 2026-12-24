@@ -12,6 +12,7 @@ import {
 import { socket } from "./socket";
 import { CardTile } from "./CardTile";
 import { Game } from "./Game";
+import { Results } from "./Results";
 
 // The screen you see once you're in a room: lobby (host sets up the game)
 // or playing (M3: everyone's cards and your board, in Game.tsx).
@@ -41,19 +42,21 @@ export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void })
   const pickTimer = (index: number) => changeSettings({ timerSeconds: TIMER_OPTIONS[index] });
 
   return (
-    <section className={view.phase === "playing" ? "card wide game-card" : "card wide"}>
+    <section className={view.phase === "lobby" ? "card wide" : "card wide game-card"}>
       <p className="label">Room code</p>
       <p className="room-code">{view.code}</p>
 
-      {view.phase === "playing" && (
+      {(view.phase === "playing" || (isSpectator && view.phase !== "lobby")) && (
         <p className="banner">
+          Round {view.round} of {view.settings.rounds}.{" "}
           {isSpectator
-            ? "The game has started. You're spectating and will play in the next game."
-            : "The game has started! Ask questions on the call to work out your card."}
+            ? "You're spectating and will play in the next game."
+            : "Ask questions on the call to work out your card."}
         </p>
       )}
 
       {view.phase === "playing" && <Game view={view} />}
+      {(view.phase === "roundEnd" || view.phase === "matchEnd") && <Results view={view} />}
 
       <p className="label">Players ({view.players.length}/7)</p>
       <PlayerList players={view.players} view={view} />

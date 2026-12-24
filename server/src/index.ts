@@ -7,17 +7,21 @@ import type {
 import {
   MAX_PLAYERS,
   MAX_SPECTATORS,
+  MIN_PLAYERS,
+  applyGuess,
   buildView,
-  dealCards,
+  checkRoundOver,
   everyone,
   flipProblem,
+  guessProblem,
   newPlayer,
   newRoom,
   passTurn,
+  playAgain,
   removePlayer,
   rooms,
   startProblem,
-  startTurns,
+  startRound,
   uniqueCode,
   type Room,
 } from "./rooms.js";
@@ -127,8 +131,9 @@ function leaveRoom(socket: GameSocket) {
   const turnBefore = room.turnPlayerId;
   //remove the player from the list
   removePlayer(room, playerId);
-  //M4: room deleted or back in the lobby, so no turns: stop the clock
-  if (!rooms.has(roomCode) || room.phase !== "playing") {
+  //M4: room deleted or no round in progress, so no turns: stop the clock
+  //M5: them leaving can also end the round (only one player still guessing)
+  if (!rooms.has(roomCode) || room.phase === "lobby" || checkRoundOver(room)) {
     stopTurnTimer(roomCode);
   } else if (room.turnPlayerId !== turnBefore) {
     //the leaver had the turn, so the next player gets a full timer
@@ -286,12 +291,9 @@ io.on("connection", (socket) => {
     const problem = startProblem(room);
     //send the reason to the host if there is a reason
     if (problem) return ack({ ok: false, error: problem})
-    //start the game, settings are locked
-    room.phase = "playing"
-    //deal every player a secret card.
-    dealCards(room)
-    //M4: pick who goes first and start their clock
-    startTurns(room)
+    //start round 1: settings are locked, everyone gets a secret card, and
+    //a random player goes first
+    startRound(room)
     startTurnTimer(room)
     ack({ ok: true })
     //update everyone's view
@@ -326,6 +328,52 @@ io.on("connection", (socket) => {
     room.players.find((p) => p.id === playerId)!.flipped.push(payload.item);
     ack({ ok: true });
     // flips are public, so everyone gets an update
+    sendViews(room);
+  });
+
+  // M5: guess your own card. Right or wrong, it ends your turn.
+  socket.on("turn:guess", (payload, ack) => {
+    if (typeof ack !== "function") return;
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+    if (!room || !playerId) return ack({ ok: false, error: "You're not in a room" });
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Bad request" });
+    const problem = guessProblem(room, playerId, payload.item);
+    if (problem) return ack({ ok: false, error: problem });
+    // the server compares the guess with the card; the browser can't, because
+    // it doesn't know the card
+    const correct = applyGuess(room, playerId, payload.item);
+    if (checkRoundOver(room)) {
+      stopTurnTimer(room.code);
+    } else {
+      passTurn(room);
+      startTurnTimer(room);
+    }
+    ack({ ok: true, correct });
+    sendViews(room);
+  });
+
+  // M5, host only: from the round results to the next round
+  socket.on("round:next", (ack) => {
+    if (typeof ack !== "function") return;
+    const room = hostRoom(socket);
+    if (room === null) return ack({ ok: false, error: "Only the host can start the next round" });
+    if (room.phase !== "roundEnd") return ack({ ok: false, error: "The round isn't over" });
+    if (room.players.length < MIN_PLAYERS) return ack({ ok: false, error: "Not enough players" });
+    startRound(room);
+    startTurnTimer(room);
+    ack({ ok: true });
+    sendViews(room);
+  });
+
+  // M5, host only: from the final leaderboard back to the lobby
+  socket.on("room:again", (ack) => {
+    if (typeof ack !== "function") return;
+    const room = hostRoom(socket);
+    if (room === null) return ack({ ok: false, error: "Only the host can start a new game" });
+    if (room.phase !== "matchEnd") return ack({ ok: false, error: "The game isn't over" });
+    playAgain(room);
+    ack({ ok: true });
     sendViews(room);
   });
 

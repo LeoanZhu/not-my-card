@@ -16,20 +16,35 @@ import type { Settings } from "./settings.js";
 export interface PublicPlayer {
     id: string;
     name: string;
-    points: number; // shown under each name; scoring starts in M5
+    points: number; // shown under each name; the total for the whole match
     // M3: the card this player was dealt. null in TWO cases:
-    //   - it's YOUR card (the server never sends you your own card)
+    //   - it's YOUR card and you're still guessing (the server never sends it).
+    //     M5: you do get it once you've guessed it or the round is over.
     //   - no card dealt yet (lobby) or you're a spectator
     card: string | null;
   // M4: the cards this player has flipped DOWN on their board (ruled out).
   // Public on purpose (Leona's rule): everyone sees each player's flips and
   // how many cards they have left. Cards left = category size - flipped.length.
   flipped: string[];
+  // M5: 1 = guessed first this round, 2 = second... null = hasn't guessed it.
+  place: number | null;
+  // M5: points won and lost in this round only (already included in points).
+  roundPoints: number;
+}
+
+// M5: the most recent guess, so everyone sees what happened. A name and not an
+// id, so it still reads right if that player leaves.
+export interface LastGuess {
+  name: string;
+  item: string;
+  correct: boolean;
 }
 
 // M2: "lobby" = host is setting up, "playing" = Start was pressed.
 // A room that is playing is locked: new joiners become spectators.
-export type Phase = "lobby" | "playing";
+// M5: "roundEnd" = round results, waiting for the host to press Next round.
+//     "matchEnd" = final leaderboard, waiting for the host to press Play again.
+export type Phase = "lobby" | "playing" | "roundEnd" | "matchEnd";
 
 //each player has their own room view
 //everything is identical other than youId (player that is YOU)
@@ -49,6 +64,9 @@ export interface RoomView {
   // An END TIME instead of "seconds left", so every browser counts down to
   // the same moment and a message that arrives late doesn't add time.
   turnEndsAt: number | null;
+  // M5: which round this is, counting from 1. 0 in the lobby.
+  round: number;
+  lastGuess: LastGuess | null; // null until someone guesses this round
 }
 
 //the sever's answer to create or join
@@ -58,6 +76,12 @@ export interface RoomView {
 // back on success, because everyone gets a fresh room:update anyway.
 export type ActionResult =
   | { ok: true }
+  | { ok: false; error: string };
+
+// M5: ok = the guess was allowed. correct = it was right.
+// A wrong guess never says what the card really is.
+export type GuessResult =
+  | { ok: true; correct: boolean }
   | { ok: false; error: string };
 
 export type RoomResult =
@@ -90,6 +114,13 @@ export interface ClientToServerEvents {
   "turn:next": (ack: (res: ActionResult) => void) => void;
   // M4: flip one card on your board face down. Any time, but never back up.
   "card:flip": (payload: { item: string }, ack: (res: ActionResult) => void) => void;
+
+  // M5: guess your own card. Only on your turn, and it ends your turn.
+  "turn:guess": (payload: { item: string }, ack: (res: GuessResult) => void) => void;
+  // M5, host only. Start the next round from the round results.
+  "round:next": (ack: (res: ActionResult) => void) => void;
+  // M5, host only. From the final leaderboard back to the lobby, scores reset.
+  "room:again": (ack: (res: ActionResult) => void) => void;
 }
 
 //messages the server can send

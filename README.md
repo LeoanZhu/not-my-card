@@ -83,9 +83,9 @@ The host can't type numbers. The turn timer is a slider with six stops (off, 50,
 
 There's no target score. A game lasts the number of rounds the host picked, then everyone sees a leaderboard. Points are shown under each player's name.
 
-### Scoring rule (built in M5)
+### Scoring rule
 
-Everyone who guesses correctly scores, except the last player to guess, who gets 0. First place always gets 15, and the places between are evenly spaced: with 2 players it's 15 and 0, with 4 it's 15, 10, 5, 0, and with 6 it's 15, 12, 9, 6, 3, 0. Keeping first place at 15 means winning a small game still feels worth it.
+Everyone who guesses correctly scores, except the last player to guess, who gets 0. First place always gets 15, and the places between are evenly spaced: with 2 players it's 15 and 0, with 4 it's 15, 10, 5, 0, and with 6 it's 15, 12, 9, 6, 3, 0. Uneven splits round up, so 7 players get 15, 13, 10, 8, 5, 3, 0. Keeping first place at 15 means winning a small game still feels worth it.
 
 ### Built-in categories
 
@@ -142,3 +142,23 @@ Every new turn first cancels the old turn's timer. Without that, pressing Next e
 ### Flip animation and sound
 
 Cards on your board stand up slightly and tip over onto their face when you flip them, using CSS 3D transforms (`perspective` and `rotateX`). The sound is made in the browser with the Web Audio API, so there's no sound file to license, and the mute button is remembered across refreshes.
+
+## M5: guessing, scoring, round and match end
+
+### Only the server can check a guess
+
+You guess on your own turn by picking a card from the board. The browser sends only the name of the card, and the server compares it with the real one, because the browser was never told what that is. Right or wrong, a guess ends your turn. A wrong guess costs 3 points, scores can go below zero, and the reply says only that it was wrong, never what the card is. Everyone sees each guess, since the game is played out loud.
+
+A card you've flipped down can still be guessed. Flips can't be undone, so otherwise flipping your own card by mistake would leave you unable to finish.
+
+### When your own card stops being secret
+
+`toPublic` hides your card only while you're still guessing it. Once you've guessed right, or the round is over, the server includes it in your view.
+
+### Rounds and places
+
+Players who have guessed their card are skipped when the turn passes. The round ends when only one player is still guessing, and that player gets 0 for last place. Points depend on how many players were dealt in, so someone leaving halfway through doesn't change what second place is worth.
+
+### The phases of a match
+
+A room is always in one phase: `lobby`, `playing`, `roundEnd` or `matchEnd`. Each event is allowed only in certain phases, so a browser can't start the next round early or guess after the round is over. The host starts each new round from the results screen. The match ends after the last round, or early if fewer than 2 players remain. Play again goes back to the lobby, resets the scores, and gives waiting spectators any free seats.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { findCategory, type ActionResult, type PublicPlayer, type RoomView } from "@card-guess/shared";
+import { findCategory, WRONG_GUESS_PENALTY, type ActionResult, type GuessResult, type PublicPlayer, type RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
 import { CardTile } from "./CardTile";
 import { FlipCard } from "./FlipCard";
@@ -8,6 +8,7 @@ import { isMuted, playFlip, setMuted } from "./sound";
 // The playing screen.
 // M3: everyone's cards around the table, your board below.
 // M4: whose turn it is + countdown + Next, and flipping cards on your board.
+// M5: guessing your card. The results screens are in Results.tsx.
 //
 // Notice there's no "if it's me, hide it" here. The browser doesn't need to
 // hide your card because it never received it: the server sent card: null
@@ -30,6 +31,9 @@ export function Game({ view }: { view: RoomView }) {
 
   const handle = (res: ActionResult) => setError(res.ok ? "" : res.error);
   const pressNext = () => socket.emit("turn:next", handle);
+  // right or wrong, the message everyone sees comes from view.lastGuess
+  const guess = (item: string) =>
+    socket.emit("turn:guess", { item }, (res: GuessResult) => setError(res.ok ? "" : res.error));
   const flip = (item: string) => socket.emit("card:flip", { item }, handle);
 
   // Play the flip sound when the SERVER confirms one of my flips, i.e. when
@@ -44,6 +48,17 @@ export function Game({ view }: { view: RoomView }) {
   return (
     <div className="game">
       <TurnBar view={view} turnPlayer={turnPlayer} myTurn={myTurn} isPlayer={me !== undefined} onNext={pressNext} />
+
+      {view.lastGuess && (
+        <p className={`last-guess ${view.lastGuess.correct ? "right" : "wrong"}`} role="status">
+          {view.lastGuess.correct
+            ? `${view.lastGuess.name} guessed ${view.lastGuess.item}. Correct!`
+            : `${view.lastGuess.name} guessed ${view.lastGuess.item}. Wrong, -${WRONG_GUESS_PENALTY} points.`}
+        </p>
+      )}
+
+      {/* only on screen during your turn, so a half-made pick is forgotten when the turn ends */}
+      {myTurn && category && <GuessBox items={category.items} flipped={me.flipped} onGuess={guess} />}
 
       <Table view={view} total={category?.items.length ?? 0} peekId={peekId} onPeek={setPeekId} />
 
@@ -87,6 +102,40 @@ export function Game({ view }: { view: RoomView }) {
   );
 }
 
+// Pick a card, then confirm. Two steps, because a wrong guess costs points.
+// Flipped cards stay in the list: you can't flip a card back up, so if you
+// flipped your own by mistake you must still be able to guess it.
+function GuessBox({
+  items,
+  flipped,
+  onGuess,
+}: {
+  items: readonly string[];
+  flipped: string[];
+  onGuess: (item: string) => void;
+}) {
+  const [pick, setPick] = useState("");
+  return (
+    <div className="guess-box">
+      <label>
+        Know your card?
+        <select value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Pick a card</option>
+          {items.map((item) => (
+            <option key={item} value={item}>
+              {flipped.includes(item) ? `${item} (flipped down)` : item}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button onClick={() => onGuess(pick)} disabled={pick === ""}>
+        {pick === "" ? "Guess" : `Guess ${pick}`}
+      </button>
+      <span className="turn-hint">A wrong guess costs {WRONG_GUESS_PENALTY} points and ends your turn.</span>
+    </div>
+  );
+}
+
 // Whose turn, the countdown, Next and the mute button.
 function TurnBar({
   view,
@@ -113,7 +162,7 @@ function TurnBar({
       <div className="turn-text">
         <span className="turn-who">{myTurn ? "Your turn!" : `${turnPlayer?.name ?? "Someone"}'s turn`}</span>
         <span className="turn-hint">
-          {myTurn ? "Ask your question on the call, then press Next." : "Answer their question on the call."}
+          {myTurn ? "Ask your question on the call, then press Next or guess your card." : "Answer their question on the call."}
         </span>
       </div>
       {secondsLeft !== null && (
@@ -175,6 +224,7 @@ function Table({
             <div className="seat-left">
               {left} of {total} left
             </div>
+            {p.place !== null && <div className="seat-done">Guessed #{p.place}</div>}
           </button>
         );
       })}

@@ -3,10 +3,16 @@ import assert from "node:assert/strict";
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
+  applyGuess,
   buildView,
+  checkRoundOver,
   dealCards,
   flipProblem,
+  guessProblem,
   passTurn,
+  placePoints,
+  playAgain,
+  startRound,
   shuffle,
   startTurns,
   generateCode,
@@ -59,8 +65,8 @@ test("buildView never includes socket ids", () => {
   const view = buildView(room, room.players[1].id);
   assert.equal(JSON.stringify(view).includes("socket-"), false);
   assert.deepEqual(view.players, [
-    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [] },
-    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [] },
+    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [], place: null, roundPoints: 0 },
+    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [], place: null, roundPoints: 0 },
   ]);
 });
 
@@ -349,4 +355,114 @@ test("a new deal clears everyone's flips", () => {
   room.players[0].flipped = ["Cat"];
   dealCards(room);
   assert.deepEqual(room.players[0].flipped, []);
+});
+
+// ---------- M5: guessing, scoring, round and match end ----------
+
+function roundRoom(rounds: number, ...names: string[]): Room {
+  const room = makeRoom("GUES", ...names);
+  room.settings = { categoryId: "animals", timerSeconds: 0, rounds };
+  startRound(room);
+  return room;
+}
+const wrongFor = (card: string | null) => findCategory("animals")!.items.find((i) => i !== card)!;
+
+test("placePoints: first 15, last 0, evenly spaced, rounded up", () => {
+  const all = (n: number) => Array.from({ length: n }, (_, i) => placePoints(i + 1, n));
+  assert.deepEqual(all(2), [15, 0]);
+  assert.deepEqual(all(3), [15, 8, 0]);
+  assert.deepEqual(all(4), [15, 10, 5, 0]);
+  assert.deepEqual(all(5), [15, 12, 8, 4, 0]);
+  assert.deepEqual(all(6), [15, 12, 9, 6, 3, 0]);
+  assert.deepEqual(all(7), [15, 13, 10, 8, 5, 3, 0]);
+});
+
+test("a wrong guess costs 3 and can go below zero", () => {
+  const room = roundRoom(1, "A", "B");
+  const a = room.players[0];
+  assert.equal(applyGuess(room, a.id, wrongFor(a.card)), false);
+  assert.equal(a.points, -3);
+  assert.equal(a.place, null);
+  assert.equal(checkRoundOver(room), false);
+});
+
+test("guessProblem refuses other turns, bad items and other phases", () => {
+  const room = roundRoom(1, "A", "B");
+  const [a, b] = room.players;
+  room.turnPlayerId = a.id;
+  assert.equal(guessProblem(room, a.id, wrongFor(a.card)), null, "a wrong guess is still allowed");
+  assert.ok(guessProblem(room, b.id, b.card), "not their turn");
+  assert.ok(guessProblem(room, a.id, 7), "not a string");
+  assert.ok(guessProblem(room, a.id, "Spaceship"), "not on the board");
+  room.phase = "roundEnd";
+  assert.ok(guessProblem(room, a.id, a.card), "round over");
+});
+
+test("your card stays hidden after a wrong guess, and appears after a right one", () => {
+  const room = roundRoom(1, "A", "B", "C");
+  const [a, b] = room.players;
+  const mine = (id: string) => buildView(room, id).players.find((p) => p.id === id)!.card;
+  applyGuess(room, a.id, wrongFor(a.card));
+  assert.equal(mine(a.id), null);
+  applyGuess(room, a.id, a.card!);
+  assert.equal(mine(a.id), a.card);
+  assert.equal(mine(b.id), null, "others still can't see their own");
+});
+
+test("passTurn skips players who already guessed their card", () => {
+  const room = roundRoom(1, "A", "B", "C");
+  const [a, b, c] = room.players;
+  b.place = 1;
+  room.turnPlayerId = a.id;
+  passTurn(room);
+  assert.equal(room.turnPlayerId, c.id);
+  passTurn(room);
+  assert.equal(room.turnPlayerId, a.id);
+});
+
+test("the round ends when one player is left guessing, then the match after the last round", () => {
+  const room = roundRoom(3, "A", "B", "C");
+  for (const round of [1, 2, 3]) {
+    assert.equal(room.round, round);
+    const [a, b, c] = room.players;
+    applyGuess(room, a.id, a.card!);
+    assert.equal(checkRoundOver(room), false);
+    applyGuess(room, b.id, b.card!);
+    assert.equal(checkRoundOver(room), true);
+    assert.equal(c.roundPoints, 0);
+    assert.equal(buildView(room, c.id).players[2].card, c.card, "cards are shown once it's over");
+    assert.equal(room.phase, round === 3 ? "matchEnd" : "roundEnd");
+    if (round < 3) startRound(room);
+  }
+  assert.deepEqual(room.players.map((p) => p.points), [45, 24, 0]);
+});
+
+test("someone leaving keeps the original point spacing", () => {
+  const room = roundRoom(1, "A", "B", "C", "D");
+  const [a, b] = room.players;
+  applyGuess(room, a.id, a.card!);
+  removePlayer(room, a.id);
+  assert.equal(checkRoundOver(room), false);
+  applyGuess(room, b.id, b.card!);
+  assert.equal(b.points, 10, "still second of 4");
+});
+
+test("if only one player remains, the match ends", () => {
+  const room = roundRoom(3, "A", "B");
+  removePlayer(room, room.players[0].id);
+  assert.equal(checkRoundOver(room), true);
+  assert.equal(room.phase, "matchEnd");
+});
+
+test("play again resets the match and seats spectators, up to 7 players", () => {
+  const room = roundRoom(1, "A", "B", "C", "D", "E", "F");
+  room.players[0].points = 15;
+  room.spectators = [newPlayer("s1", "S1"), newPlayer("s2", "S2")];
+  room.phase = "matchEnd";
+  playAgain(room);
+  assert.equal(room.phase, "lobby");
+  assert.equal(room.round, 0);
+  assert.equal(room.players.length, MAX_PLAYERS);
+  assert.deepEqual(room.spectators.map((p) => p.name), ["S2"]);
+  for (const p of room.players) assert.deepEqual([p.points, p.card, p.place], [0, null, null]);
 });

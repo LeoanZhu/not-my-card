@@ -1,4 +1,4 @@
-// End-to-end checks of the M2, M3 and M4 "done when": the real server, real sockets.
+// End-to-end checks of the M2 to M5 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
 import type {
   ActionResult,
+  GuessResult,
   ClientToServerEvents,
   RoomResult,
   RoomView,
@@ -309,4 +310,89 @@ test("a timeout skips to the next player, and Next cancels the old timer", async
   const stillA = nextUpdate(host);
   await flip(host, findCategory("animals")!.items[3]); // any action, to get a fresh view
   assert.equal((await stillA).turnPlayerId, a, "the old timer skipped the new player");
+});
+
+// ---------- M5: a full match over real sockets ----------
+
+const guess = (c: Client, item: unknown) =>
+  new Promise<GuessResult>((resolve) => c.emit("turn:guess", { item } as { item: string }, resolve));
+const nextRound = (c: Client) => new Promise<ActionResult>((resolve) => c.emit("round:next", resolve));
+const again = (c: Client) => new Promise<ActionResult>((resolve) => c.emit("room:again", resolve));
+
+test("a full 3-round match works, negatives included", async () => {
+  const { host, players, first, clientOf } = await startedRoom(noTimer, "Sam", "Ana");
+  // latest view of every player, kept up to date
+  const views = [...first];
+  players.forEach((p, i) => p.client.on("room:update", (v) => (views[i] = v)));
+  const ids = first.map((v) => v.youId);
+  // a player's real card, read from someone else's view
+  const cardOf = (id: string) =>
+    views.find((v) => v.youId !== id)!.players.find((p) => p.id === id)!.card!;
+  const items = findCategory("animals")!.items;
+  // The player who loses every round makes one wrong guess per round.
+  const loser = ids[2];
+  const expected = new Map(ids.map((id) => [id, 0]));
+  const add = (id: string, n: number) => expected.set(id, expected.get(id)! + n);
+
+  for (let round = 1; round <= 3; round++) {
+    assert.equal(views[0].round, round);
+    assert.equal(views[0].phase, "playing");
+    assert.equal((await nextRound(host)).ok, false, "can't skip a round that isn't over");
+    let missed = false;
+    let place = 0;
+    while (views[0].phase === "playing") {
+      const turn = views[0].turnPlayerId!;
+      const me = clientOf(turn);
+      const other = players.map((p) => p.client).find((c) => c !== me)!;
+      assert.equal((await guess(other, items[0])).ok, false, "not their turn");
+      if (turn !== loser) {
+        assert.deepEqual(await guess(me, cardOf(turn)), { ok: true, correct: true });
+        add(turn, [15, 8][place++]);
+      } else if (!missed) {
+        const wrong = items.find((i) => i !== cardOf(turn))!;
+        assert.deepEqual(await guess(me, wrong), { ok: true, correct: false });
+        add(turn, -3);
+        missed = true;
+      } else {
+        assert.equal((await next(me)).ok, true);
+      }
+      await wait(20);
+      // nobody still guessing is ever sent their own card
+      for (const v of views) {
+        const mine = v.players.find((p) => p.id === v.youId)!;
+        if (v.phase === "playing" && mine.place === null) assert.equal(mine.card, null);
+      }
+    }
+    for (const p of views[0].players) assert.equal(p.points, expected.get(p.id), `round ${round}`);
+    if (round < 3) {
+      assert.equal(views[0].phase, "roundEnd");
+      assert.equal((await nextRound(players[1].client)).ok, false, "host only");
+      assert.equal((await nextRound(host)).ok, true);
+      await wait(20);
+    }
+  }
+
+  assert.equal(views[0].phase, "matchEnd");
+  assert.ok(expected.get(loser)! <= 0);
+  assert.equal((await nextRound(host)).ok, false, "no round 4");
+  assert.equal((await again(players[1].client)).ok, false, "host only");
+  assert.equal((await again(host)).ok, true);
+  await wait(20);
+  assert.equal(views[0].phase, "lobby");
+  assert.deepEqual(views[0].players.map((p) => p.points), [0, 0, 0]);
+});
+
+test("the timer stops when the round ends", async () => {
+  const { host, players, first, clientOf } = await startedRoom({ ...good, timerSeconds: 50 }, "Sam");
+  const turn = first[0].turnPlayerId!;
+  const card = first.find((v) => v.youId !== turn)!.players.find((p) => p.id === turn)!.card!;
+  const ended = nextUpdate(host);
+  assert.deepEqual(await guess(clientOf(turn), card), { ok: true, correct: true });
+  const view = await ended;
+  assert.equal(view.phase, "roundEnd");
+  assert.equal(view.turnEndsAt, null);
+  let extra = 0;
+  players[0].client.on("room:update", () => extra++);
+  await wait(700); // longer than a 500 ms turn
+  assert.equal(extra, 0, "a leftover timer fired after the round");
 });
