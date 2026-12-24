@@ -180,10 +180,9 @@ export function dealCards(room: Room): void {
 //   If the last PLAYER leaves but spectators remain, the game can't go on:
 //   the room goes back to the lobby and the spectators become players.
 export function removePlayer(room: Room, playerId: string): void {
-  // TODO (Leona) 4: your rule: if it's the leaver's turn, it's now the next
-  // person's turn. One line, using passTurn. Think about WHERE it goes: before
-  // or after the filter below? (Hint: passTurn finds "the next player" from
-  // the current player's seat.)
+  // M4: if the leaver has the turn, pass it on BEFORE removing them: passTurn
+  // finds the next player from the leaver's seat, so they must still be seated.
+  if (room.turnPlayerId === playerId) passTurn(room);
   room.players = room.players.filter((p) => p.id !== playerId);
   room.spectators = room.spectators.filter((p) => p.id !== playerId);
   if (room.players.length === 0 && room.spectators.length === 0) {
@@ -206,38 +205,34 @@ export function removePlayer(room: Room, playerId: string): void {
 
 // ---------------------------------------------------------------- M4: turns
 
-// TODO (Leona) 1: pick a random player to go first (your rule).
-// Set room.turnPlayerId to that player's id.
-// Building blocks:
-//   Math.floor(Math.random() * room.players.length)  -> a random seat number
-//   room.players[seat].id                            -> that player's id
-// (You wrote the same random-index line in generateCode in M1.)
+// Pick a random player to go first.
 export function startTurns(room: Room): void {
-  throw new Error("TODO (Leona) 1: startTurns");
+  const seat = Math.floor(Math.random() * room.players.length);
+  room.turnPlayerId = room.players[seat].id;
 }
 
-// TODO (Leona) 2: give the turn to the next player in seat order, wrapping
-// from the last seat back to the first. Seat order = room.players order.
-// Building blocks:
-//   room.players.findIndex((p) => p.id === room.turnPlayerId)  -> current seat
-//   (i + 1) % room.players.length   -> the next seat; % wraps 3 back to 0
-//                                      when there are 3 players
-// Why store an id and not a seat number? When someone leaves, everyone after
-// them moves up a seat, so a saved seat number would point at the wrong
-// person. An id always means the same player.
+// Give the turn to the next player in seat order (room.players order).
+// We store the player's id, not their seat number: when someone leaves,
+// everyone after them moves up a seat, so a saved number would point at the
+// wrong person.
 export function passTurn(room: Room): void {
-  throw new Error("TODO (Leona) 2: passTurn");
+  const seat = room.players.findIndex((p) => p.id === room.turnPlayerId);
+  // % wraps the last seat back to the first: with 3 players, (2 + 1) % 3 = 0
+  const nextSeat = (seat + 1) % room.players.length;
+  room.turnPlayerId = room.players[nextSeat].id;
 }
 
-// TODO (Leona) 3: why this flip isn't allowed, or null if it is.
-// Return an error string for each of these, in this order:
-//   - the room isn't "playing"
-//   - playerId isn't in room.players (spectators can't flip)
-//   - item isn't a string (it came from the browser, so it's `unknown`)
-//   - item isn't one of the category's cards (look the category up the way
-//     dealCards does, then use .includes)
-//   - the player already flipped it (your rule: no flipping back up)
-// Same "shape first, then the value" order you used for names in M1.
+// Why this flip isn't allowed, or null if it is.
+// `item` came from the browser, so it's `unknown` until we've checked it.
 export function flipProblem(room: Room, playerId: string, item: unknown): string | null {
-  throw new Error("TODO (Leona) 3: flipProblem");
+  if (room.phase !== "playing") return "The game hasn't started";
+  // spectators aren't in room.players, so this refuses them too
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) return "Only players can flip cards";
+  // shape first, then the value
+  if (typeof item !== "string") return "Bad request";
+  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  if (!category || !category.items.includes(item)) return "That card isn't on the board";
+  if (player.flipped.includes(item)) return "You already flipped that card";
+  return null;
 }

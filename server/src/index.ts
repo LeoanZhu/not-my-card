@@ -78,25 +78,34 @@ function stopTurnTimer(roomCode: string) {
   turnTimers.delete(roomCode);
 }
 
-// TODO (Leona) 7: start the clock for whoever's turn it is now.
-// Called at Start, after Next, and when the current player leaves.
-// Steps:
-//   1. stopTurnTimer(room.code), so the OLD turn's timer can never fire and
-//      skip the NEW player
-//   2. read room.settings.timerSeconds. If it's 0 (off): set room.turnEndsAt
-//      to null and return. No timer, the turn lasts until Next.
-//   3. const ms = seconds * 1000 * TIMER_SCALE
-//   4. set room.turnEndsAt = Date.now() + ms   (the deadline every browser
-//      counts down to)
-//   5. const timer = setTimeout(() => { ... }, ms). Inside, when time's up:
-//        - turnTimers.delete(room.code)
-//        - if the room is gone (rooms.get(room.code) !== room) or not
-//          "playing" any more, return
-//        - passTurn(room), startTurnTimer(room) for the next player, then
-//          sendViews(room)
-//   6. turnTimers.set(room.code, timer), so step 1 can find it next time
+// Start the clock for whoever's turn it is now.
+// Called at Start, after Next, after a timeout, and when the current player leaves.
 function startTurnTimer(room: Room) {
-  throw new Error("TODO (Leona) 7: startTurnTimer");
+  // Cancel the OLD turn's timer first, or it would fire later and skip the
+  // NEW player partway through their turn.
+  stopTurnTimer(room.code);
+
+  const seconds = room.settings.timerSeconds;
+  // 0 = timer off: the turn lasts until Next. (null can't happen once the
+  // game has started, but the type allows it.)
+  if (!seconds) {
+    room.turnEndsAt = null;
+    return;
+  }
+
+  const ms = seconds * 1000 * TIMER_SCALE;
+  // the deadline every browser counts down to
+  room.turnEndsAt = Date.now() + ms;
+  const timer = setTimeout(() => {
+    turnTimers.delete(room.code);
+    // the room may have closed or gone back to the lobby in the meantime
+    if (rooms.get(room.code) !== room || room.phase !== "playing") return;
+    // time's up: skip to the next player and give them a full timer
+    passTurn(room);
+    startTurnTimer(room);
+    sendViews(room);
+  }, ms);
+  turnTimers.set(room.code, timer);
 }
 
 //take the socket (connection) of the person who's leaving
@@ -223,14 +232,8 @@ io.on("connection", (socket) => {
     //.some ask "does any player match" case is included 
     //M2: check spectators too, so everyone() has unique names
     if (everyone(room).some((p) => p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, error: "name taken"}); 
-    // TODO (Leona) 4: join as a player OR a spectator
-    // This is still your M1 code. Change it so that:
-    //   - in the "lobby" phase: same as M1 (max-players check, push to players)
-    //   - once the game is "playing": the room is locked, so push the new
-    //     person to room.spectators instead, refusing if there are already
-    //     MAX_SPECTATORS of them
-    // Hint: an if/else on room.phase. The 7-player limit only applies to the
-    // lobby branch.
+    // M2: in the lobby you join as a player. Once the game is playing the
+    // room is locked, so you join as a spectator instead.
     const player = newPlayer(socket.id, name)
     if (room.phase === "lobby") {
       if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max players reached"});
@@ -287,40 +290,43 @@ io.on("connection", (socket) => {
     room.phase = "playing"
     //deal every player a secret card.
     dealCards(room)
-    // TODO (Leona) 7 (part 2): pick who goes first and start their clock.
-    // Two calls, from rooms.ts and from above.
+    //M4: pick who goes first and start their clock
+    startTurns(room)
+    startTurnTimer(room)
     ack({ ok: true })
     //update everyone's view
     sendViews(room)
   });
 
-  // TODO (Leona) 5: end your turn (your rule: only on your own turn)
-  // Steps:
-  //   1. no ack function? return
-  //   2. find the room from socket.data.roomCode. Refuse if there isn't one
-  //      or it isn't "playing"
-  //   3. refuse unless room.turnPlayerId === socket.data.playerId. The id
-  //      comes from socket.data (the server wrote it), never the payload,
-  //      same as your host check in M2
-  //   4. passTurn(room), then startTurnTimer(room) so the next player gets
-  //      a full timer
-  //   5. ack({ ok: true }), then sendViews(room)
+  // M4: end your turn. Only works on your own turn.
   socket.on("turn:next", (ack) => {
-    throw new Error("TODO (Leona) 5: turn:next");
+    if (typeof ack !== "function") return;
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+    if (!room || room.phase !== "playing") return ack({ ok: false, error: "No game in progress" });
+    // playerId comes from socket.data (the server wrote it), never from the
+    // browser, so nobody can end someone else's turn
+    if (room.turnPlayerId !== playerId) return ack({ ok: false, error: "It's not your turn" });
+    passTurn(room);
+    startTurnTimer(room);
+    ack({ ok: true });
+    sendViews(room);
   });
 
-  // TODO (Leona) 6: flip one of your cards face down (any time, your rule)
-  // Steps:
-  //   1. no ack function? return
-  //   2. find the room and playerId from socket.data. Refuse if missing
-  //   3. check the payload is an object (it came from the browser)
-  //   4. const problem = flipProblem(room, playerId, payload.item). If there
-  //      is one, ack it back as the error
-  //   5. find the player in room.players and push payload.item onto their
-  //      flipped list
-  //   6. ack({ ok: true }), then sendViews(room) so everyone sees the flip
+  // M4: flip one of your cards face down. Any time, not only on your turn.
   socket.on("card:flip", (payload, ack) => {
-    throw new Error("TODO (Leona) 6: card:flip");
+    if (typeof ack !== "function") return;
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+    if (!room || !playerId) return ack({ ok: false, error: "You're not in a room" });
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Bad request" });
+    const problem = flipProblem(room, playerId, payload.item);
+    if (problem) return ack({ ok: false, error: problem });
+    // flipProblem already made sure this player exists
+    room.players.find((p) => p.id === playerId)!.flipped.push(payload.item);
+    ack({ ok: true });
+    // flips are public, so everyone gets an update
+    sendViews(room);
   });
 
   socket.on("room:leave", () => {
