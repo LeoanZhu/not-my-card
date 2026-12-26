@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCode, cleanName, cleanSettings } from "./validate.js";
+import { cleanChat, cleanCode, cleanName, cleanSettings } from "./validate.js";
 
 test("cleanName rejects anything that isn't a string, without crashing", () => {
   for (const bad of [undefined, null, 42, {}, [], true]) {
@@ -83,4 +83,13 @@ test("cleanSettings rejects an unknown category", () => {
 test("cleanSettings drops extra fields a cheater adds", () => {
   const sneaky = { ...good, hostId: "me", phase: "playing" };
   assert.deepEqual(cleanSettings(sneaky), good);
+});
+
+test("cleanChat trims, keeps HTML as plain characters, and rejects bad input", () => {
+  assert.equal(cleanChat("  hi \n there "), "hi there");
+  assert.equal(cleanChat("<b>hi</b>"), "<b>hi</b>");
+  for (const bad of [null, undefined, 7, {}, [], "", "   ", "x".repeat(201)]) {
+    assert.equal(cleanChat(bad), null);
+  }
+  assert.equal(cleanChat("x".repeat(200))?.length, 200);
 });

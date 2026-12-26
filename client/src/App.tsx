@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { RoomResult, RoomView } from "@card-guess/shared";
+import { CHAT_HISTORY, type ChatMessage, type RoomResult, type RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
 import { Room } from "./Room";
 
@@ -18,6 +18,8 @@ function App() {
 
   //the room I'm in, exactly as the server sent it. null = in the lobby
   const [view, setView] = useState<RoomView | null>(null);
+  //M6: the room's chat, oldest first
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   //what's typed in the two boxes
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -61,6 +63,12 @@ function App() {
     };
     socket.on("room:update", onRoomUpdate);
 
+    //M6: someone said something. Add it, keeping only the latest messages
+    const onChatMessage = (message: ChatMessage) => {
+      setChat((old) => [...old, message].slice(-CHAT_HISTORY));
+    };
+    socket.on("chat:message", onChatMessage);
+
     //opens the connection, comes after the listeners so events cannot be missed
     socket.connect();
 
@@ -73,6 +81,7 @@ function App() {
       socket.off("welcome", onWelcome);
       socket.off('connect_error', onConnectError)
       socket.off("room:update", onRoomUpdate);
+      socket.off("chat:message", onChatMessage);
       socket.disconnect();
     };
   }, []);
@@ -82,6 +91,7 @@ function App() {
   const handleResult = (res: RoomResult) => {
     if (res.ok) {
       setView(res.view);
+      setChat(res.chat);
       setError("");
     } else {
       setError(res.error);
@@ -143,7 +153,7 @@ function App() {
           {error && <p className="error">{error}</p>}
         </section>
       ) : (
-        <Room view={view} onLeave={leaveRoom} />
+        <Room view={view} chat={chat} onLeave={leaveRoom} />
       )}
     </main>
   );

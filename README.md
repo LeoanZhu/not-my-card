@@ -162,3 +162,19 @@ Players who have guessed their card are skipped when the turn passes. The round 
 ### The phases of a match
 
 A room is always in one phase: `lobby`, `playing`, `roundEnd` or `matchEnd`. Each event is allowed only in certain phases, so a browser can't start the next round early or guess after the round is over. The host starts each new round from the results screen. The match ends after the last round, or early if fewer than 2 players remain. Play again goes back to the lobby, resets the scores, and gives waiting spectators any free seats.
+
+## M6: chat
+
+### Messages are plain text
+
+A chat message is the easiest way for one player to get their own content onto another player's screen. If it were inserted as HTML, a message could run code in everyone's browser (cross-site scripting, or XSS). The client renders messages as React text, so `<b>hi</b>` appears as exactly those characters.
+
+### The server decides who sent it
+
+The browser sends only the text. The server looks up the sender from `socket.data` and adds their name itself, so nobody can write as someone else. Messages are limited to 200 characters, and each connection to 5 messages in 5 seconds.
+
+### Chat has its own event
+
+Each message goes out as a small `chat:message` event instead of being part of `RoomView`, so chatting doesn't resend the whole game. Everyone gets the same message, so it can be broadcast to the room, unlike views, which differ for each player. The room keeps its latest 100 messages, and a new joiner gets them in the reply to their join.
+
+Chat doesn't check for spoilers. Friends can type someone's card just as they could say it on the call.

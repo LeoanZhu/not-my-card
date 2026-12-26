@@ -10,6 +10,7 @@
 // Skipping step 1 is the M0 crash: calling .trim() on null throws.
 
 import {
+  MAX_CHAT_LENGTH,
   ROUND_OPTIONS,
   TIMER_OPTIONS,
   findCategory,
@@ -61,4 +62,14 @@ export function cleanSettings(raw: unknown): Settings | null {
   if (typeof rounds !== "number" || !ROUND_OPTIONS.includes(rounds)) return null;
   //everything passed, a new object is built from these fields
   return { categoryId, timerSeconds, rounds };
+}
+
+// M6: returns the message on one line with outer spaces removed, or null if it
+// isn't a string, is empty, or is too long. It doesn't strip HTML: the text is
+// shown as plain text, so "<b>hi</b>" is just those characters.
+export function cleanChat(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (text.length === 0 || text.length > MAX_CHAT_LENGTH) return null;
+  return text;
 }

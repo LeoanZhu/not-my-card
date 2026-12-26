@@ -84,8 +84,20 @@ export type GuessResult =
   | { ok: true; correct: boolean }
   | { ok: false; error: string };
 
+// M6: one chat message. `text` is plain text: never put it in the page as HTML.
+export interface ChatMessage {
+  id: number; // counts up from 1 in each room
+  playerId: string;
+  name: string; // the sender's name, so it still reads right after they leave
+  text: string;
+}
+
+export const MAX_CHAT_LENGTH = 200; // characters in one message
+export const CHAT_HISTORY = 100; // messages kept per room, oldest dropped first
+
+// M6: chat = the messages sent before you arrived.
 export type RoomResult =
-  | { ok: true; view: RoomView }
+  | { ok: true; view: RoomView; chat: ChatMessage[] }
   | { ok: false; error: string };
 
 //messages the browser can send
@@ -121,10 +133,15 @@ export interface ClientToServerEvents {
   "round:next": (ack: (res: ActionResult) => void) => void;
   // M5, host only. From the final leaderboard back to the lobby, scores reset.
   "room:again": (ack: (res: ActionResult) => void) => void;
+
+  // M6: say something. Players and spectators, in any phase.
+  "chat:send": (payload: { text: string }, ack: (res: ActionResult) => void) => void;
 }
 
 //messages the server can send
 export interface ServerToClientEvents {
   welcome: (payload: { message: string }) => void;
   "room:update": (view: RoomView) => void;
+  // M6: one new message. Sent on its own, so chatting doesn't resend the game.
+  "chat:message": (message: ChatMessage) => void;
 }

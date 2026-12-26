@@ -5,12 +5,14 @@ import {
   TIMER_OPTIONS,
   findCategory,
   type ActionResult,
+  type ChatMessage,
   type PublicPlayer,
   type RoomView,
   type Settings,
 } from "@card-guess/shared";
 import { socket } from "./socket";
 import { CardTile } from "./CardTile";
+import { Chat } from "./Chat";
 import { Game } from "./Game";
 import { Results } from "./Results";
 
@@ -20,7 +22,15 @@ import { Results } from "./Results";
 // The browser never decides who is host. It only hides controls for
 // non-hosts to keep the page tidy. A cheater could show them again with
 // DevTools, which is why the SERVER checks the host on every change.
-export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void }) {
+export function Room({
+  view,
+  chat,
+  onLeave,
+}: {
+  view: RoomView;
+  chat: ChatMessage[];
+  onLeave: () => void;
+}) {
   const [error, setError] = useState("");
 
   const isHost = view.youId === view.hostId;
@@ -151,6 +161,8 @@ export function Room({ view, onLeave }: { view: RoomView; onLeave: () => void })
       <button onClick={onLeave} className="secondary">
         Leave room
       </button>
+
+      <Chat messages={chat} youId={view.youId} />
     </section>
   );
 }

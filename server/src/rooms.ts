@@ -3,10 +3,12 @@
 // what each player is allowed to see.
 import { randomUUID } from "node:crypto";
 import {
+  CHAT_HISTORY,
   DEFAULT_SETTINGS,
   FIRST_PLACE_POINTS,
   WRONG_GUESS_PENALTY,
   findCategory,
+  type ChatMessage,
   type LastGuess,
   type Phase,
   type PublicPlayer,
@@ -50,6 +52,9 @@ export interface Room {
   roundSize: number; // players dealt in this round, fixed even if someone leaves
   solvedCount: number; // correct guesses this round, including people who left
   lastGuess: LastGuess | null;
+  // M6
+  chat: ChatMessage[]; // the latest CHAT_HISTORY messages, oldest first
+  chatCount: number; // messages ever sent here, used for message ids
 }
 
 // All rooms, looked up by code. In memory: a server restart wipes them.
@@ -78,6 +83,8 @@ export function newRoom(code: string, host: Player): Room {
     roundSize: 0,
     solvedCount: 0,
     lastGuess: null,
+    chat: [],
+    chatCount: 0,
   };
 }
 
@@ -353,4 +360,28 @@ export function playAgain(room: Room): void {
   resetToLobby(room);
   const free = Math.max(0, MAX_PLAYERS - room.players.length);
   room.players.push(...room.spectators.splice(0, free));
+}
+
+// ---------------------------------------------------------------- M6: chat
+
+// Save a message from someone in the room and return it. The name comes from
+// the room, never from the browser, so nobody can write as someone else.
+export function addChat(room: Room, sender: Player, text: string): ChatMessage {
+  room.chatCount += 1;
+  const message = { id: room.chatCount, playerId: sender.id, name: sender.name, text };
+  room.chat.push(message);
+  // a long game can't fill the server's memory
+  if (room.chat.length > CHAT_HISTORY) room.chat.shift();
+  return message;
+}
+
+// Spam limit: at most CHAT_BURST messages in any CHAT_WINDOW_MS.
+export const CHAT_BURST = 5;
+export const CHAT_WINDOW_MS = 5000;
+
+// Given the times of someone's recent messages, returns the updated list if
+// they may send another one at `now`, or null if they've hit the limit.
+export function allowChat(times: number[], now: number): number[] | null {
+  const recent = times.filter((t) => now - t < CHAT_WINDOW_MS);
+  return recent.length >= CHAT_BURST ? null : [...recent, now];
 }

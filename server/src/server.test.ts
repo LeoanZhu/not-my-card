@@ -1,4 +1,4 @@
-// End-to-end checks of the M2 to M5 "done when": the real server, real sockets.
+// End-to-end checks of the M2 to M6 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
 import type {
   ActionResult,
+  ChatMessage,
   GuessResult,
   ClientToServerEvents,
   RoomResult,
@@ -395,4 +396,51 @@ test("the timer stops when the round ends", async () => {
   players[0].client.on("room:update", () => extra++);
   await wait(700); // longer than a 500 ms turn
   assert.equal(extra, 0, "a leftover timer fired after the round");
+});
+
+// ---------- M6: chat ----------
+
+const say = (c: Client, payload: unknown) =>
+  new Promise<ActionResult>((resolve) => c.emit("chat:send", payload as { text: string }, resolve));
+const nextChat = (c: Client) => new Promise<ChatMessage>((resolve) => c.once("chat:message", resolve));
+
+test("a chat message reaches everyone as plain text, under the sender's real name", async () => {
+  const { host, guest, code } = await twoPlayerRoom();
+  const seen = Promise.all([nextChat(host), nextChat(guest)]);
+  const html = "<img src=x onerror=alert(1)>";
+  // the fake name must be ignored
+  assert.equal((await say(guest, { text: html, name: "Host", playerId: "x" })).ok, true);
+  const [a, b] = await seen;
+  assert.deepEqual(a, b);
+  assert.equal(a.text, html);
+  assert.equal(a.name, "Guest");
+  assert.notEqual(a.playerId, "x");
+  // someone who joins later gets the earlier messages
+  const late = await connect();
+  const res = await join(late, code, "Late");
+  assert.ok(res.ok);
+  assert.deepEqual(res.chat, [a]);
+});
+
+test("chat stays inside its room", async () => {
+  const one = await twoPlayerRoom();
+  const two = await twoPlayerRoom();
+  let leaked = false;
+  two.host.on("chat:message", () => (leaked = true));
+  const arrived = nextChat(one.host);
+  await say(one.guest, { text: "secret" });
+  await arrived;
+  await wait(50);
+  assert.equal(leaked, false);
+});
+
+test("the server refuses bad messages, outsiders and spam", async () => {
+  const outsider = await connect();
+  assert.equal((await say(outsider, { text: "hi" })).ok, false, "not in a room");
+  const { host } = await twoPlayerRoom();
+  for (const bad of [null, "hi", {}, { text: 5 }, { text: "  " }, { text: "x".repeat(201) }]) {
+    assert.equal((await say(host, bad)).ok, false);
+  }
+  for (let i = 0; i < 5; i++) assert.equal((await say(host, { text: `m${i}` })).ok, true);
+  assert.equal((await say(host, { text: "one too many" })).ok, false);
 });

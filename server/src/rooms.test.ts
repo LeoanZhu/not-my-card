@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
+  addChat,
+  allowChat,
   applyGuess,
   buildView,
   checkRoundOver,
@@ -465,4 +467,21 @@ test("play again resets the match and seats spectators, up to 7 players", () => 
   assert.equal(room.players.length, MAX_PLAYERS);
   assert.deepEqual(room.spectators.map((p) => p.name), ["S2"]);
   for (const p of room.players) assert.deepEqual([p.points, p.card, p.place], [0, null, null]);
+});
+
+// ---------- M6: chat ----------
+
+test("a room keeps only the latest 100 messages, with ids still counting up", () => {
+  const room = makeRoom("CHAT", "A");
+  for (let i = 1; i <= 105; i++) addChat(room, room.players[0], `m${i}`);
+  assert.equal(room.chat.length, 100);
+  assert.equal(room.chat[0].text, "m6");
+  assert.equal(room.chat.at(-1)!.id, 105);
+});
+
+test("allowChat permits 5 messages in 5 seconds, then more once time passes", () => {
+  let times: number[] = [];
+  for (let i = 0; i < 5; i++) times = allowChat(times, 1000 + i)!;
+  assert.equal(allowChat(times, 2000), null);
+  assert.ok(allowChat(times, 6000), "the first message is 5 seconds old");
 });

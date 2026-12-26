@@ -1,13 +1,16 @@
 import { createServer } from "node:http";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
-import type {
-  ClientToServerEvents,
-  ServerToClientEvents,
+import {
+  MAX_CHAT_LENGTH,
+  type ClientToServerEvents,
+  type ServerToClientEvents,
 } from "@card-guess/shared";
 import {
   MAX_PLAYERS,
   MAX_SPECTATORS,
   MIN_PLAYERS,
+  addChat,
+  allowChat,
   applyGuess,
   buildView,
   checkRoundOver,
@@ -25,7 +28,7 @@ import {
   uniqueCode,
   type Room,
 } from "./rooms.js";
-import { cleanCode, cleanName, cleanSettings } from "./validate.js";
+import { cleanChat, cleanCode, cleanName, cleanSettings } from "./validate.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
@@ -39,6 +42,7 @@ const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1);
 interface SocketData {
   roomCode?: string;
   playerId?: string;
+  chatTimes?: number[]; // M6: when this socket sent its latest messages
 }
 
 type GameSocket = Socket<
@@ -207,7 +211,7 @@ io.on("connection", (socket) => {
     socket.join(room.code);
     //answers scuess with this player's view of the room
     //browser switches to this screen
-    ack({ ok:true, view: buildView(room, player.id) });
+    ack({ ok:true, view: buildView(room, player.id), chat: room.chat });
 
   });
 
@@ -253,7 +257,7 @@ io.on("connection", (socket) => {
     socket.data.playerId = player.id;
     socket.join(room.code)
     //answer sucess, with the view
-    ack({ ok: true, view: buildView(room, player.id)})
+    ack({ ok: true, view: buildView(room, player.id), chat: room.chat })
     //send everyone in the room their updated view, so the players
     //already in sees the new player
     sendViews(room);
@@ -375,6 +379,25 @@ io.on("connection", (socket) => {
     playAgain(room);
     ack({ ok: true });
     sendViews(room);
+  });
+
+  // M6: chat, for players and spectators in any phase
+  socket.on("chat:send", (payload, ack) => {
+    if (typeof ack !== "function") return;
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+    const sender = room && everyone(room).find((p) => p.id === playerId);
+    if (!room || !sender) return ack({ ok: false, error: "You're not in a room" });
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Bad request" });
+    const text = cleanChat(payload.text);
+    if (!text) return ack({ ok: false, error: `Messages must be 1 to ${MAX_CHAT_LENGTH} characters` });
+    const times = allowChat(socket.data.chatTimes ?? [], Date.now());
+    if (!times) return ack({ ok: false, error: "Too many messages. Wait a few seconds." });
+    socket.data.chatTimes = times;
+    ack({ ok: true });
+    // Everyone gets the same message, so unlike sendViews this can go to the
+    // whole room at once.
+    io.to(room.code).emit("chat:message", addChat(room, sender, text));
   });
 
   socket.on("room:leave", () => {
