@@ -33,7 +33,7 @@ The server needs to push updates the moment they happen: the turn changes, someo
 
 ### Why Socket.IO instead of raw WebSockets
 
-Socket.IO adds automatic reconnection, rooms and broadcasting, and a fallback to HTTP long-polling on networks that block WebSockets. Reconnection alone does not handle a refresh, though: a reconnect gets a new socket id and loses its room membership, so restoring a player to their game is the app's job (milestone M7).
+Socket.IO adds automatic reconnection, rooms and broadcasting, and a fallback to HTTP long-polling on networks that block WebSockets. Reconnection alone does not handle a refresh, though: a reconnect gets a new socket id and loses its room membership, so restoring a player to their game is the app's job (see M7).
 
 ### How the client and server agree on messages
 
@@ -57,7 +57,7 @@ Codes are 4 characters from an alphabet without look-alikes (no 0/O or 1/I/L), s
 
 ### A player id that isn't the socket id
 
-A refresh gives a new socket id. If the host were identified by socket id, they'd lose host status on every refresh. So each player gets their own id, and `hostId` points to it. In M1 the two are created together, so they look redundant. They separate in M7 (reconnect).
+A refresh gives a new socket id. If the host were identified by socket id, they'd lose host status on every refresh. So each player gets their own id, and `hostId` points to it. In M1 the two are created together, so they look redundant. M7 (reconnects) is where they separate.
 
 ### Who becomes host
 
@@ -129,7 +129,7 @@ The room stores whose turn it is as a player id, not a seat number. When someone
 
 Each player has a `flipped` list of the cards they've flipped down. You can flip a card at any time, not only on your turn, but you can't flip it back up. The server refuses a flip from a spectator, a card that isn't on the board, or a card that's already down.
 
-Flips live on the server, not in the browser. The board in the browser only shows what the server's view says, so a refresh can't lose them once reconnecting is built (M7). Flips are also public: everyone sees how many cards each player has left, and can tap a seat to see which cards that player has ruled out. That's safe because a player's flips are only their guesses about their own card, never the card itself.
+Flips live on the server, not in the browser. The board in the browser only shows what the server's view says, so a refresh can't lose them (see M7). Flips are also public: everyone sees how many cards each player has left, and can tap a seat to see which cards that player has ruled out. That's safe because a player's flips are only their guesses about their own card, never the card itself.
 
 ### The server owns the timer
 
@@ -178,3 +178,25 @@ The browser sends only the text. The server looks up the sender from `socket.dat
 Each message goes out as a small `chat:message` event instead of being part of `RoomView`, so chatting doesn't resend the whole game. Everyone gets the same message, so it can be broadcast to the room, unlike views, which differ for each player. The room keeps its latest 100 messages, and a new joiner gets them in the reply to their join.
 
 Chat doesn't check for spoilers. Friends can type someone's card just as they could say it on the call.
+
+## M7: reconnects
+
+### A dropped connection isn't the same as leaving
+
+A refresh, a weak signal and a closed tab all look the same to the server: the socket disconnects. So the server holds the seat for 60 seconds and shows the others "Reconnecting…". If the player returns in time, nothing about them has changed. If they don't, they're removed as if they had pressed Leave. Pressing Leave removes them straight away.
+
+The game carries on meanwhile, so the turn timer can still skip a dropped player. With the timer off, their turn waits until they return or the 60 seconds run out.
+
+### Proving who you are
+
+Every player gets a secret random token when they create or join a room. The browser saves it and sends it back to reclaim the seat. The player id can't be used for this, because it's in every view and anyone could take someone else's seat. The token is sent only to its owner and never appears in a view.
+
+### Where the token is saved
+
+It's in `sessionStorage`, which survives a refresh but belongs to a single tab. With `localStorage`, two tabs in one browser would fight over the same seat. The trade-off is that closing the tab gives up the seat.
+
+If a second connection arrives with the same token (a duplicated tab, say), the newest one wins and the old one is told it was replaced.
+
+### What reconnecting can't survive
+
+Rooms are kept in memory, so restarting the server ends every game.

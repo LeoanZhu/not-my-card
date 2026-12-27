@@ -9,6 +9,7 @@ import {
   buildView,
   checkRoundOver,
   dealCards,
+  findByToken,
   flipProblem,
   guessProblem,
   passTurn,
@@ -67,8 +68,8 @@ test("buildView never includes socket ids", () => {
   const view = buildView(room, room.players[1].id);
   assert.equal(JSON.stringify(view).includes("socket-"), false);
   assert.deepEqual(view.players, [
-    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [], place: null, roundPoints: 0 },
-    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [], place: null, roundPoints: 0 },
+    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
+    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
   ]);
 });
 
@@ -484,4 +485,35 @@ test("allowChat permits 5 messages in 5 seconds, then more once time passes", ()
   for (let i = 0; i < 5; i++) times = allowChat(times, 1000 + i)!;
   assert.equal(allowChat(times, 2000), null);
   assert.ok(allowChat(times, 6000), "the first message is 5 seconds old");
+});
+
+// ---------- M7: reconnects ----------
+
+test("no view ever contains anyone's secret token", () => {
+  const room = roundRoom(1, "A", "B");
+  room.spectators.push(newPlayer("s", "S"));
+  const all = [...room.players, ...room.spectators];
+  for (const viewer of all) {
+    const sent = JSON.stringify(buildView(room, viewer.id));
+    for (const p of all) assert.equal(sent.includes(p.token), false);
+  }
+});
+
+test("findByToken finds players and spectators, and a public id doesn't work", () => {
+  const room = roundRoom(1, "A", "B");
+  const watcher = newPlayer("s", "S");
+  room.spectators.push(watcher);
+  assert.equal(findByToken(room, room.players[1].token), room.players[1]);
+  assert.equal(findByToken(room, watcher.token), watcher);
+  for (const bad of [room.players[1].id, "", null, undefined, 5, {}]) {
+    assert.equal(findByToken(room, bad), undefined);
+  }
+});
+
+test("a new host is someone who is connected, if possible", () => {
+  const room = makeRoom("HOST", "A", "B", "C");
+  const [a, b, c] = room.players;
+  b.connected = false;
+  removePlayer(room, a.id);
+  assert.equal(room.hostId, c.id);
 });

@@ -176,6 +176,7 @@ function PlayerList({ players, view }: { players: PublicPlayer[]; view: RoomView
             {p.name}
             {p.id === view.hostId && <span className="tag">host</span>}
             {p.id === view.youId && <span className="tag you">you</span>}
+            {!p.connected && <span className="tag away">reconnecting…</span>}
           </div>
           <div className="points">{p.points} points</div>
         </li>

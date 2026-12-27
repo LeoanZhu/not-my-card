@@ -1,4 +1,4 @@
-// End-to-end checks of the M2 to M6 "done when": the real server, real sockets.
+// End-to-end checks of the M2 to M7 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
@@ -25,7 +25,7 @@ const clients: Client[] = [];
 
 before(async () => {
   server = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01" }, // M4: 50 s turn = 0.5 s
+    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01", RECONNECT_GRACE_MS: "600" }, // M4: 50 s turn = 0.5 s
     stdio: ["ignore", "pipe", "inherit"],
   });
   // Wait until the server prints that it's listening.
@@ -443,4 +443,99 @@ test("the server refuses bad messages, outsiders and spam", async () => {
   }
   for (let i = 0; i < 5; i++) assert.equal((await say(host, { text: `m${i}` })).ok, true);
   assert.equal((await say(host, { text: "one too many" })).ok, false);
+});
+
+// ---------- M7: reconnects ----------
+
+const rejoin = (c: Client, payload: unknown) =>
+  new Promise<RoomResult>((resolve) =>
+    c.emit("room:rejoin", payload as { code: string; token: string }, resolve),
+  );
+
+// A started 2-player game where we know the guest's token.
+async function gameWithToken() {
+  const host = await connect();
+  const guest = await connect();
+  const created = await create(host, "Host");
+  assert.ok(created.ok);
+  const code = created.view.code;
+  const joined = await join(guest, code, "Guest");
+  assert.ok(joined.ok);
+  await setSettings(host, noTimer);
+  assert.equal((await start(host)).ok, true);
+  await wait(30);
+  return { host, guest, code, token: joined.token, guestId: joined.view.youId };
+}
+
+test("a mid-game refresh loses nothing", async () => {
+  const { host, guest, code, token, guestId } = await gameWithToken();
+  const items = findCategory("animals")!.items;
+  await flip(guest, items[0]);
+  await flip(guest, items[1]);
+  await say(guest, { text: "brb" });
+  await wait(30);
+
+  const dropped = nextUpdate(host);
+  guest.disconnect();
+  const during = (await dropped).players.find((p) => p.id === guestId)!;
+  assert.equal(during.connected, false, "others see that they dropped");
+
+  const back = await connect(); // a new socket, like a refreshed page
+  const res = await rejoin(back, { code, token });
+  assert.ok(res.ok);
+  assert.equal(res.view.youId, guestId, "same player");
+  const me = res.view.players.find((p) => p.id === guestId)!;
+  assert.deepEqual(me.flipped, [items[0], items[1]]);
+  assert.equal(me.card, null, "still not told their own card");
+  assert.equal(me.connected, true);
+  assert.equal(res.view.phase, "playing");
+  assert.deepEqual(res.chat.map((m) => m.text), ["brb"]);
+
+  // outlive the grace period: the old countdown must have been cancelled
+  await wait(800);
+  assert.equal((await flip(back, items[2])).ok, true, "still in the game and able to play");
+});
+
+test("a seat that isn't reclaimed in time is given up", async () => {
+  const { host, guest, code, token, guestId } = await gameWithToken();
+  let latest: RoomView | undefined;
+  host.on("room:update", (v) => (latest = v));
+  guest.disconnect();
+  await wait(200);
+  assert.ok(latest!.players.some((p) => p.id === guestId), "held at first");
+  await wait(700);
+  assert.equal(latest!.players.some((p) => p.id === guestId), false);
+  assert.equal((await rejoin(await connect(), { code, token })).ok, false);
+});
+
+test("nobody can take a seat with a public id or a made-up token", async () => {
+  const { guest, code, guestId } = await gameWithToken();
+  guest.disconnect();
+  const thief = await connect();
+  for (const bad of [null, "x", {}, { code }, { code, token: guestId }, { code, token: "nope" }, { code: 5, token: 5 }]) {
+    assert.equal((await rejoin(thief, bad)).ok, false);
+  }
+});
+
+test("leaving on purpose gives the seat up straight away", async () => {
+  const { host, guest, code, token } = await gameWithToken();
+  const update = nextUpdate(host);
+  guest.emit("room:leave");
+  assert.equal((await update).players.length, 1);
+  assert.equal((await rejoin(await connect(), { code, token })).ok, false);
+});
+
+test("a second tab takes over, and the old tab closing doesn't drop the player", async () => {
+  const { host, guest, code, token, guestId } = await gameWithToken();
+  const replaced = new Promise<void>((resolve) => guest.once("session:replaced", () => resolve()));
+  const tab2 = await connect();
+  assert.ok((await rejoin(tab2, { code, token })).ok);
+  await replaced;
+  const item = findCategory("animals")!.items[0];
+  assert.equal((await flip(guest, item)).ok, false, "the old tab can't play any more");
+  guest.disconnect();
+  await wait(800);
+  const update = nextUpdate(host);
+  assert.equal((await flip(tab2, item)).ok, true);
+  assert.equal((await update).players.find((p) => p.id === guestId)!.connected, true);
 });

@@ -15,6 +15,7 @@ import {
   buildView,
   checkRoundOver,
   everyone,
+  findByToken,
   flipProblem,
   guessProblem,
   newPlayer,
@@ -35,6 +36,8 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 // M4: tests set this to e.g. 0.01 so a 50-second turn lasts half a second.
 // Always 1 when you play.
 const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1);
+// M7: how long a dropped player's seat is held. Tests make it shorter.
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS ?? 60_000);
 
 // socket.data: a small storage box Socket.IO keeps on each socket.
 // We remember which room and player this socket is, so "already in a room"
@@ -116,7 +119,30 @@ function startTurnTimer(room: Room) {
   turnTimers.set(room.code, timer);
 }
 
-//take the socket (connection) of the person who's leaving
+// ---------------------------------------------------------------- M7: holding seats
+// One countdown per dropped player, by player id.
+const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+// The connection dropped, but the person may be back in a second (a refresh
+// looks exactly like this). Keep the seat, tell the others, and only remove
+// them if they don't return in time. The game and turn timer carry on.
+function holdSeat(socket: GameSocket) {
+  const { roomCode, playerId } = socket.data;
+  const room = roomCode ? rooms.get(roomCode) : undefined;
+  const player = room && everyone(room).find((p) => p.id === playerId);
+  if (!room || !player) return;
+  player.connected = false;
+  graceTimers.set(
+    player.id,
+    setTimeout(() => {
+      graceTimers.delete(player.id);
+      removeFromRoom(room, player.id);
+    }, RECONNECT_GRACE_MS),
+  );
+  sendViews(room);
+}
+
+//take the socket (connection) of the person who's leaving on purpose
 function leaveRoom(socket: GameSocket) {
   //read the notes saved on the socket room and player
   const roomCode = socket.data.roomCode
@@ -131,6 +157,12 @@ function leaveRoom(socket: GameSocket) {
   if (!room) return;
   //take the socket out of the broadcast group
   socket.leave(roomCode)
+  removeFromRoom(room, playerId);
+}
+
+// Take a player out for good: they pressed Leave, or their held seat ran out.
+function removeFromRoom(room: Room, playerId: string) {
+  const roomCode = room.code;
   //M4: remember whose turn it was, to see if the leaver had it
   const turnBefore = room.turnPlayerId;
   //remove the player from the list
@@ -211,7 +243,7 @@ io.on("connection", (socket) => {
     socket.join(room.code);
     //answers scuess with this player's view of the room
     //browser switches to this screen
-    ack({ ok:true, view: buildView(room, player.id), chat: room.chat });
+    ack({ ok:true, view: buildView(room, player.id), chat: room.chat, token: player.token });
 
   });
 
@@ -257,9 +289,45 @@ io.on("connection", (socket) => {
     socket.data.playerId = player.id;
     socket.join(room.code)
     //answer sucess, with the view
-    ack({ ok: true, view: buildView(room, player.id), chat: room.chat })
+    ack({ ok: true, view: buildView(room, player.id), chat: room.chat, token: player.token })
     //send everyone in the room their updated view, so the players
     //already in sees the new player
+    sendViews(room);
+  });
+
+  // M7: a browser that was here before wants its seat back
+  socket.on("room:rejoin", (payload, ack) => {
+    if (typeof ack !== "function") return;
+    if (socket.data.roomCode) return ack({ ok: false, error: "Already in a room" });
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Bad request" });
+    const code = cleanCode(payload.code);
+    const room = code ? rooms.get(code) : undefined;
+    const player = room && findByToken(room, payload.token);
+    // one message for both cases, so guessing tokens teaches nothing
+    if (!room || !player) return ack({ ok: false, error: "That game has ended or your seat was given up" });
+
+    // cancel the countdown that would have removed them
+    clearTimeout(graceTimers.get(player.id));
+    graceTimers.delete(player.id);
+
+    // Is the old connection still open? (A duplicated tab, or a refresh we
+    // hear about before the old page's disconnect.) Newest wins. Wiping its
+    // notes means its later disconnect can't affect this seat.
+    const old = io.sockets.sockets.get(player.socketId);
+    if (old) {
+      old.data.roomCode = undefined;
+      old.data.playerId = undefined;
+      old.leave(room.code);
+      old.emit("session:replaced");
+    }
+
+    // same player, new connection: card, points, flips and turn are untouched
+    player.socketId = socket.id;
+    player.connected = true;
+    socket.data.roomCode = room.code;
+    socket.data.playerId = player.id;
+    socket.join(room.code);
+    ack({ ok: true, view: buildView(room, player.id), chat: room.chat, token: player.token });
     sendViews(room);
   });
 
@@ -406,7 +474,7 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", (reason) => {
     console.log(`player ${socket.id} disconnected (${reason})`);
-    leaveRoom(socket);
+    holdSeat(socket);
   });
 });
 

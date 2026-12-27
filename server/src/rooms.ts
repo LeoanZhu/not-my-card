@@ -21,15 +21,17 @@ export const MAX_PLAYERS = 7;
 export const MAX_SPECTATORS = 7; // so a room can't be flooded with watchers
 
 export interface Player {
-  id: string; // our own id, never changes (survives refresh in M7)
+  id: string; // our own id, never changes, even after a refresh. PUBLIC: everyone gets it
+  token: string; // M7: SECRET, proves a browser is this player. Never in a view
   socketId: string; // current connection, changes on refresh
+  connected: boolean; // M7: false while we hold the seat of someone who dropped
   name: string;
   points: number; // match total, can go below zero
   // M3: the secret card. null before the game starts and for spectators.
   // This is the ONE field that buildView must hide from its owner.
   card: string | null;
   // M4: cards flipped DOWN on this player's board. Public (everyone sees it).
-  // Stored on the server, not in the browser, so a refresh can't lose it (M7).
+  // Stored on the server, not in the browser, so a refresh can't lose it.
   flipped: string[];
   // M5: finishing place this round. null = hasn't guessed their card yet.
   place: number | null;
@@ -65,7 +67,18 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
 export function newPlayer(socketId: string, name: string): Player {
-  return { id: randomUUID(), socketId, name, points: 0, card: null, flipped: [], place: null, roundPoints: 0 };
+  return {
+    id: randomUUID(),
+    token: randomUUID(),
+    socketId,
+    connected: true,
+    name,
+    points: 0,
+    card: null,
+    flipped: [],
+    place: null,
+    roundPoints: 0,
+  };
 }
 
 // A fresh room in the lobby with default settings. The creator is host.
@@ -146,6 +159,7 @@ export function toPublic(p: Player, viewerId: string, roundOver = false): Public
     flipped: [...p.flipped],
     place: p.place,
     roundPoints: p.roundPoints,
+    connected: p.connected,
   };
 }
 
@@ -228,7 +242,8 @@ export function removePlayer(room: Room, playerId: string): void {
     resetToLobby(room);
   }
   if (room.hostId === playerId) {
-    room.hostId = room.players[0].id;
+    // M7: prefer someone who's actually here
+    room.hostId = (room.players.find((p) => p.connected) ?? room.players[0]).id;
   }
 }
 
@@ -384,4 +399,13 @@ export const CHAT_WINDOW_MS = 5000;
 export function allowChat(times: number[], now: number): number[] | null {
   const recent = times.filter((t) => now - t < CHAT_WINDOW_MS);
   return recent.length >= CHAT_BURST ? null : [...recent, now];
+}
+
+// ---------------------------------------------------------------- M7: reconnects
+
+// The player or spectator holding this token, if any. The public player id
+// must never work here, because everyone in the room can see it.
+export function findByToken(room: Room, token: unknown): Player | undefined {
+  if (typeof token !== "string") return undefined;
+  return everyone(room).find((p) => p.token === token);
 }

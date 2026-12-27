@@ -8,7 +8,7 @@ import { cardImageUrl } from "@card-guess/shared";
 //
 // `flipped` comes from the server's view, never from local state: the card
 // turns over when the server says so, which is what makes flips survive a
-// refresh later (M7).
+// refresh.
 export function FlipCard({
   item,
   flipped,

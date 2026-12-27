@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CHAT_HISTORY, type ChatMessage, type RoomResult, type RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
 import { Room } from "./Room";
+import { clearSession, loadSession, saveSession } from "./session";
 
 //flow: page appears -> listeners set up -> connect ->
 //server logs it -> connect fires -> status is connected and hello is sent ->
@@ -18,6 +19,9 @@ function App() {
 
   //the room I'm in, exactly as the server sent it. null = in the lobby
   const [view, setView] = useState<RoomView | null>(null);
+  //M7: true while we have a saved seat and are waiting to get it back, so the
+  //lobby form doesn't flash up on every refresh
+  const [rejoining, setRejoining] = useState(() => loadSession() !== null);
   //M6: the room's chat, oldest first
   const [chat, setChat] = useState<ChatMessage[]>([]);
   //what's typed in the two boxes
@@ -34,14 +38,30 @@ function App() {
     const onConnect = () => {
       setStatus("connected");
       socket.emit("hello", { message: "Hi from the browser!" });
+      //M7: runs after a refresh AND after a dropped connection comes back.
+      //Either way the server sees a brand new socket, so ask for our seat
+      const session = loadSession();
+      if (!session) return;
+      socket.emit("room:rejoin", session, (res) => {
+        setRejoining(false);
+        if (res.ok) {
+          setView(res.view);
+          setChat(res.chat);
+          setError("");
+        } else {
+          clearSession();
+          setView(null);
+          setError(res.error);
+        }
+      });
     };
     socket.on("connect", onConnect)
 
     //if connection drops the status update to disconnect
-    //the server treats a disconnect as leaving (until M7), so go back to the lobby
+    //M7: stay on the game screen. The server holds our seat for a while, and
+    //onConnect asks for it back
     const onDisconnect = () => {
       setStatus("disconnected");
-      setView(null);
     };
     socket.on("disconnect", onDisconnect)
 
@@ -69,6 +89,14 @@ function App() {
     };
     socket.on("chat:message", onChatMessage);
 
+    //M7: this seat was opened somewhere else, so this tab lets go of it
+    const onReplaced = () => {
+      clearSession();
+      setView(null);
+      setError("Your game was opened in another tab");
+    };
+    socket.on("session:replaced", onReplaced);
+
     //opens the connection, comes after the listeners so events cannot be missed
     socket.connect();
 
@@ -82,6 +110,7 @@ function App() {
       socket.off('connect_error', onConnectError)
       socket.off("room:update", onRoomUpdate);
       socket.off("chat:message", onChatMessage);
+      socket.off("session:replaced", onReplaced);
       socket.disconnect();
     };
   }, []);
@@ -92,6 +121,7 @@ function App() {
     if (res.ok) {
       setView(res.view);
       setChat(res.chat);
+      saveSession({ code: res.view.code, token: res.token });
       setError("");
     } else {
       setError(res.error);
@@ -108,6 +138,7 @@ function App() {
 
   const leaveRoom = () => {
     socket.emit("room:leave");
+    clearSession();
     setView(null);
   };
 
@@ -119,7 +150,9 @@ function App() {
       <p className="status">Status: {status}</p>
       {welcome && <p className="status">Server says: {welcome}</p>}
 
-      {view === null ? (
+      {view === null && rejoining ? (
+        <p className="banner">Getting you back into your game…</p>
+      ) : view === null ? (
         <section className="card">
           <label>
             Your name
@@ -153,7 +186,18 @@ function App() {
           {error && <p className="error">{error}</p>}
         </section>
       ) : (
-        <Room view={view} chat={chat} onLeave={leaveRoom} />
+        <>
+          {!connected && (
+            <p className="banner offline" role="status">
+              Connection lost. Reconnecting…
+            </p>
+          )}
+          {/* inert = nothing inside can be clicked. Socket.IO would otherwise
+              save up clicks made offline and send them all later */}
+          <div inert={!connected} className={connected ? "" : "faded"}>
+            <Room view={view} chat={chat} onLeave={leaveRoom} />
+          </div>
+        </>
       )}
     </main>
   );

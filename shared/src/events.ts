@@ -30,6 +30,8 @@ export interface PublicPlayer {
   place: number | null;
   // M5: points won and lost in this round only (already included in points).
   roundPoints: number;
+  // M7: false = their connection dropped and the server is holding their seat.
+  connected: boolean;
 }
 
 // M5: the most recent guess, so everyone sees what happened. A name and not an
@@ -96,8 +98,10 @@ export const MAX_CHAT_LENGTH = 200; // characters in one message
 export const CHAT_HISTORY = 100; // messages kept per room, oldest dropped first
 
 // M6: chat = the messages sent before you arrived.
+// M7: token = proof that you are this player. It's sent only to you, here, and
+// never appears in a RoomView. Whoever has it can take your seat.
 export type RoomResult =
-  | { ok: true; view: RoomView; chat: ChatMessage[] }
+  | { ok: true; view: RoomView; chat: ChatMessage[]; token: string }
   | { ok: false; error: string };
 
 //messages the browser can send
@@ -115,6 +119,8 @@ export interface ClientToServerEvents {
   "room:create": (payload: { name: string }, ack: (res: RoomResult) => void) => void;
   "room:join": (payload: { code: string; name: string }, ack: (res: RoomResult) => void) => void; 
   "room:leave": () => void;
+  // M7: take your seat back after a refresh or a dropped connection.
+  "room:rejoin": (payload: { code: string; token: string }, ack: (res: RoomResult) => void) => void;
 
   // M2, host only. The browser sends the WHOLE settings object every time;
   // the server checks every field and replaces the old settings.
@@ -144,4 +150,6 @@ export interface ServerToClientEvents {
   "room:update": (view: RoomView) => void;
   // M6: one new message. Sent on its own, so chatting doesn't resend the game.
   "chat:message": (message: ChatMessage) => void;
+  // M7: your seat was taken over by a newer connection, e.g. a duplicated tab.
+  "session:replaced": () => void;
 }

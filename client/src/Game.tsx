@@ -224,6 +224,7 @@ function Table({
             <div className="seat-left">
               {left} of {total} left
             </div>
+            {!p.connected && <div className="seat-away">Reconnecting…</div>}
             {p.place !== null && <div className="seat-done">Guessed #{p.place}</div>}
           </button>
         );

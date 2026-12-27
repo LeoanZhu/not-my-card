@@ -757,3 +757,27 @@ main {
   flex: 1;
   min-width: 0;
 }
+
+/* M7: reconnecting. The banner sticks to the top so you see it mid-page. */
+.banner.offline {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 20;
+  margin-top: 1rem;
+  background: #fff4d6;
+  color: #7a4f00;
+}
+
+.faded {
+  opacity: 0.5;
+}
+
+.tag.away {
+  background: #e8e8ed;
+  color: #55555a;
+}
+
+.seat-away {
+  font-size: 0.75rem;
+  color: #7a4f00;
+}
