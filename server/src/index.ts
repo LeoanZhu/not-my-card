@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 import {
   MAX_CHAT_LENGTH,
+  MAX_TOPIC_LENGTH,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from "@card-guess/shared";
@@ -29,7 +30,8 @@ import {
   uniqueCode,
   type Room,
 } from "./rooms.js";
-import { cleanChat, cleanCode, cleanName, cleanSettings } from "./validate.js";
+import { GenerateError, generateCategory, type GeminiConfig } from "./generate.js";
+import { cleanChat, cleanCode, cleanName, cleanSettings, cleanTopic } from "./validate.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
@@ -38,6 +40,17 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1);
 // M7: how long a dropped player's seat is held. Tests make it shorter.
 const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS ?? 60_000);
+
+// M8: the key comes from server/.env, which git ignores. It stays on the
+// server: anything in client/ is readable by every visitor.
+const GEMINI: GeminiConfig = {
+  apiKey: process.env.GEMINI_API_KEY,
+  url: process.env.GEMINI_URL ?? "https://generativelanguage.googleapis.com/v1beta/interactions",
+  model: process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite",
+  timeoutMs: 30_000,
+};
+// Rooms waiting for the AI, so pressing the button twice makes one request.
+const generating = new Set<string>();
 
 // socket.data: a small storage box Socket.IO keeps on each socket.
 // We remember which room and player this socket is, so "already in a room"
@@ -341,7 +354,7 @@ io.on("connection", (socket) => {
     //setting lock once the game starts
     if (room.phase !== "lobby") return ack({ ok: false, error: "game in process"})
     //runs a setting field check
-    const settings = cleanSettings(payload);
+    const settings = cleanSettings(payload, room.customCategory);
     //if setting is null reject
     if (settings === null) return ack({ ok: false, error: "Invalid settings"})
     //saves the clean settings
@@ -350,6 +363,38 @@ io.on("connection", (socket) => {
     ack({ ok: true });
     //update everyone's view
     sendViews(room);
+  });
+
+  // M8, host only: ask the AI for a category. The only handler that waits for
+  // something outside this server.
+  socket.on("category:generate", async (payload, ack) => {
+    if (typeof ack !== "function") return;
+    const room = hostRoom(socket);
+    if (room === null) return ack({ ok: false, error: "Only the host can make a category" });
+    if (room.phase !== "lobby") return ack({ ok: false, error: "The game has already started" });
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Bad request" });
+    const topic = cleanTopic(payload.topic);
+    if (!topic) return ack({ ok: false, error: `Topics must be 1 to ${MAX_TOPIC_LENGTH} characters` });
+    if (generating.has(room.code)) return ack({ ok: false, error: "Already making a category" });
+
+    generating.add(room.code);
+    try {
+      const category = await generateCategory(topic, GEMINI);
+      // Other events ran while we waited, so check again: the room may have
+      // closed, or the game may have started with a different category.
+      if (rooms.get(room.code) !== room || room.phase !== "lobby") {
+        return ack({ ok: false, error: "The game started before the category was ready" });
+      }
+      room.customCategory = category;
+      room.settings = { ...room.settings, categoryId: category.id };
+      ack({ ok: true });
+      sendViews(room);
+    } catch (err) {
+      if (!(err instanceof GenerateError)) console.error(err);
+      ack({ ok: false, error: err instanceof GenerateError ? err.message : "Something went wrong" });
+    } finally {
+      generating.delete(room.code); // runs whether it worked or not
+    }
   });
 
   //run this when the browser presses start

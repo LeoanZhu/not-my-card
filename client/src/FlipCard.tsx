@@ -36,7 +36,7 @@ export function FlipCard({
           ) : (
             <img src={cardImageUrl(item)} alt="" onError={() => setBroken(true)} />
           )}
-          <span className="tile-name">{item}</span>
+          {!broken && <span className="tile-name">{item}</span>}
         </span>
         <span className="flip-face back" aria-hidden="true">
           <span className="back-cloud" />

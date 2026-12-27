@@ -17,6 +17,10 @@ npm run dev
 
 This starts the server on http://localhost:3001 and the client on http://localhost:5173.
 
+### AI categories (optional)
+
+Copy `server/.env.example` to `server/.env`, add a free [Gemini API key](https://aistudio.google.com/apikey), and restart. Without a key, everything else still works.
+
 ## Project layout
 
 | Folder    | What it holds                                                    |
@@ -200,3 +204,21 @@ If a second connection arrives with the same token (a duplicated tab, say), the 
 ### What reconnecting can't survive
 
 Rooms are kept in memory, so restarting the server ends every game.
+
+## M8: AI categories
+
+### The key stays on the server
+
+The host types a topic, and the server asks Google's Gemini API for cards. The browser never talks to Gemini, because anything in the client, including a key, can be read by every visitor. The key is in `server/.env`, which git ignores.
+
+### The AI's answer is checked like any other input
+
+The request includes a schema, so the reply should be a list of names. The server still checks it: it drops repeats, blanks, long names and anything that isn't text, then needs 24 left. It asks for 30, so a few bad ones don't matter. The names are shown as plain text, like chat.
+
+### Failing is normal
+
+The service can be down, slow, or out of free requests. Each case gives the host a readable message, and the built-in categories keep working. A request is abandoned after 30 seconds.
+
+### Things change while you wait
+
+The server keeps handling other events while it waits for the AI. The host might start the game in the meantime, so the room is checked again when the answer arrives, and a late category is thrown away. Each room can have one request at a time, so pressing the button twice doesn't use two of the free requests.

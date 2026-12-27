@@ -1,9 +1,11 @@
-// End-to-end checks of the M2 to M7 "done when": the real server, real sockets.
+// End-to-end checks of the M2 to M8 "done when": the real server, real sockets.
 // Starts `src/index.ts` on its own port, connects fake browsers with
 // socket.io-client, and tries to cheat.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { io, type Socket } from "socket.io-client";
 import type {
   ActionResult,
@@ -23,9 +25,27 @@ const PORT = 3000 + Math.floor(Math.random() * 1000) + 1000;
 let server: ChildProcess;
 const clients: Client[] = [];
 
+// M8: a pretend Gemini. The topic decides how it behaves.
+const aiCards = Array.from({ length: 30 }, (_, i) => `Planet ${i + 1}`);
+let aiCalls = 0;
+const fakeAi = createServer((req, res) => {
+  let data = "";
+  req.on("data", (c) => (data += c));
+  req.on("end", () => {
+    aiCalls++;
+    const { input } = JSON.parse(data);
+    if (input === "outage") return res.writeHead(503).end();
+    const text = JSON.stringify({ items: aiCards });
+    const body = JSON.stringify({ steps: [{ type: "model_output", content: [{ type: "text", text }] }] });
+    setTimeout(() => res.end(body), input === "slow" ? 300 : 0);
+  });
+});
+
 before(async () => {
+  await new Promise<void>((r) => fakeAi.listen(0, r));
+  const GEMINI_URL = `http://localhost:${(fakeAi.address() as AddressInfo).port}`;
   server = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01", RECONNECT_GRACE_MS: "600" }, // M4: 50 s turn = 0.5 s
+    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01", RECONNECT_GRACE_MS: "600", GEMINI_URL, GEMINI_API_KEY: "test-key" }, // M4: 50 s turn = 0.5 s
     stdio: ["ignore", "pipe", "inherit"],
   });
   // Wait until the server prints that it's listening.
@@ -40,6 +60,8 @@ before(async () => {
 after(() => {
   for (const c of clients) c.disconnect();
   server.kill();
+  fakeAi.closeAllConnections();
+  fakeAi.close();
 });
 
 async function connect(): Promise<Client> {
@@ -538,4 +560,67 @@ test("a second tab takes over, and the old tab closing doesn't drop the player",
   const update = nextUpdate(host);
   assert.equal((await flip(tab2, item)).ok, true);
   assert.equal((await update).players.find((p) => p.id === guestId)!.connected, true);
+});
+
+// ---------- M8: AI categories ----------
+
+const generate = (c: Client, topic: unknown) =>
+  new Promise<ActionResult>((resolve) => c.emit("category:generate", { topic } as { topic: string }, resolve));
+
+test("a topic makes a playable game", async () => {
+  const { host, guest } = await twoPlayerRoom();
+  const update = nextUpdate(guest);
+  assert.deepEqual(await generate(host, "  Planets "), { ok: true });
+  const view = await update;
+  assert.equal(view.settings.categoryId, "custom", "picked automatically");
+  assert.equal(view.customCategory!.name, "Planets");
+  assert.equal(view.customCategory!.items.length, 24);
+  assert.equal((await setSettings(host, { ...noTimer, categoryId: "custom", rounds: 1 })).ok, true);
+  await wait(30);
+  const views = [nextUpdate(host), nextUpdate(guest)];
+  assert.equal((await start(host)).ok, true);
+  const [h, g] = await Promise.all(views);
+  const hostCard = g.players.find((p) => p.id === h.youId)!.card!;
+  const guestCard = h.players.find((p) => p.id === g.youId)!.card!;
+  assert.ok(h.customCategory!.items.includes(hostCard));
+  assert.equal((await flip(guest, aiCards[0])).ok, true);
+  const [turnClient, card] = h.turnPlayerId === h.youId ? [host, hostCard] : [guest, guestCard];
+  assert.deepEqual(await guess(turnClient, card), { ok: true, correct: true });
+});
+
+test("an outage shows a message and built-in categories still work", async () => {
+  const { host } = await twoPlayerRoom();
+  const res = await generate(host, "outage");
+  assert.ok(!res.ok && /isn't available/.test(res.error));
+  assert.equal((await setSettings(host, good)).ok, true);
+  assert.equal((await start(host)).ok, true);
+});
+
+test("only the host can generate, with a sensible topic, one at a time", async () => {
+  const { host, guest } = await twoPlayerRoom();
+  const before = aiCalls;
+  assert.equal((await generate(guest, "Planets")).ok, false);
+  for (const bad of ["", "   ", 5, null, "x".repeat(41)]) assert.equal((await generate(host, bad)).ok, false);
+  assert.equal(aiCalls, before, "refused before asking the AI");
+  const both = await Promise.all([generate(host, "slow"), generate(host, "slow")]);
+  assert.deepEqual(both.map((r) => r.ok).sort(), [false, true]);
+  assert.equal(aiCalls, before + 1);
+});
+
+test("a category that arrives after Start doesn't change the game", async () => {
+  const { host, guest } = await twoPlayerRoom();
+  await setSettings(host, noTimer);
+  const pending = generate(host, "slow");
+  assert.equal((await start(host)).ok, true);
+  assert.equal((await pending).ok, false);
+  const update = nextUpdate(guest);
+  await flip(host, findCategory("animals")!.items[0]);
+  const view = await update;
+  assert.equal(view.settings.categoryId, "animals");
+  assert.equal(view.customCategory, null);
+});
+
+test("'custom' can't be picked before one exists", async () => {
+  const { host } = await twoPlayerRoom();
+  assert.equal((await setSettings(host, { ...good, categoryId: "custom" })).ok, false);
 });

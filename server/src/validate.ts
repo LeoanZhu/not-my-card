@@ -11,9 +11,11 @@
 
 import {
   MAX_CHAT_LENGTH,
+  MAX_TOPIC_LENGTH,
   ROUND_OPTIONS,
   TIMER_OPTIONS,
-  findCategory,
+  pickedCategory,
+  type Category,
   type Settings,
 } from "@card-guess/shared";
 import { CODE_LENGTH } from "./rooms.js";
@@ -41,7 +43,7 @@ export function cleanCode(raw: unknown): string | null {
 
 //setting check
 //raw: unknown means whatever the browser sent, validate the info 
-export function cleanSettings(raw: unknown): Settings | null {
+export function cleanSettings(raw: unknown, custom: Category | null = null): Settings | null {
   //checks the shape of the data the browser sent 
   if (raw === null || typeof raw !== "object") return null;
   //destructuring, pulls these fields out of raw into 3 variabels
@@ -56,7 +58,7 @@ export function cleanSettings(raw: unknown): Settings | null {
   //check the category id the host picks, check if it is a string
   //and check if the category id exist.
   if (categoryId !== null) {
-    if (typeof categoryId !== "string" || !findCategory(categoryId)) return null;
+    if (typeof categoryId !== "string" || !pickedCategory(categoryId, custom)) return null;
   }
   //check if rounds is a number and if it is chosen from preset
   if (typeof rounds !== "number" || !ROUND_OPTIONS.includes(rounds)) return null;
@@ -72,4 +74,12 @@ export function cleanChat(raw: unknown): string | null {
   const text = raw.replace(/\s+/g, " ").trim();
   if (text.length === 0 || text.length > MAX_CHAT_LENGTH) return null;
   return text;
+}
+
+// M8: the topic for an AI category, on one line, or null if it's not usable.
+export function cleanTopic(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const topic = raw.replace(/\s+/g, " ").trim();
+  if (topic.length === 0 || topic.length > MAX_TOPIC_LENGTH) return null;
+  return topic;
 }

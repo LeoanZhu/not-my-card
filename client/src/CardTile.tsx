@@ -24,7 +24,7 @@ export function CardTile({ item, size = "normal" }: { item: string | null; size?
       ) : (
         <img src={cardImageUrl(item)} alt="" onError={() => setBroken(true)} />
       )}
-      <div className="tile-name">{item}</div>
+      {!broken && <div className="tile-name">{item}</div>}
     </div>
   );
 }

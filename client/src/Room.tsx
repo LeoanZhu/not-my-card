@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import {
   CATEGORIES,
+  MAX_TOPIC_LENGTH,
   ROUND_OPTIONS,
   TIMER_OPTIONS,
-  findCategory,
+  pickedCategory,
   type ActionResult,
   type ChatMessage,
   type PublicPlayer,
@@ -35,7 +36,7 @@ export function Room({
 
   const isHost = view.youId === view.hostId;
   const isSpectator = view.spectators.some((p) => p.id === view.youId);
-  const category = view.settings.categoryId ? findCategory(view.settings.categoryId) : undefined;
+  const category = pickedCategory(view.settings.categoryId, view.customCategory);
 
   // The server answers every host action with ok or an error.
   const handleAction = (res: ActionResult) => setError(res.ok ? "" : res.error);
@@ -94,10 +95,14 @@ export function Room({
                   {c.name}
                 </option>
               ))}
+              {view.customCategory && (
+                <option value={view.customCategory.id}>{view.customCategory.name} (AI)</option>
+              )}
             </select>
           ) : (
             <p className="value">{category ? category.name : "Host hasn't picked yet"}</p>
           )}
+          {isHost && <TopicForm />}
           {category && (
             <div className="board preview">
               {category.items.map((item) => (
@@ -164,6 +169,45 @@ export function Room({
 
       <Chat messages={chat} youId={view.youId} />
     </section>
+  );
+}
+
+// M8: type a topic and the server asks the AI for 24 cards about it.
+function TopicForm() {
+  const [topic, setTopic] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const generate = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    socket.emit("category:generate", { topic }, (res) => {
+      setBusy(false);
+      if (res.ok) setTopic("");
+      else setError(res.error);
+    });
+  };
+
+  return (
+    <form className="topic-form" onSubmit={generate}>
+      <label>
+        Or make one with AI
+        <input
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          maxLength={MAX_TOPIC_LENGTH}
+          placeholder="e.g. 90s cartoons"
+          disabled={busy}
+        />
+      </label>
+      <button disabled={busy || topic.trim() === ""}>{busy ? "Making cards…" : "Make cards"}</button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 

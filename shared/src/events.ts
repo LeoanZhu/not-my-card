@@ -8,6 +8,7 @@
 // Only put things here that are SAFE to send to a browser. The full Room
 // (with socket ids and everyone's secret card) lives in server/src/rooms.ts.
 
+import type { Category } from "./categories.js";
 import type { Settings } from "./settings.js";
 
 
@@ -69,6 +70,8 @@ export interface RoomView {
   // M5: which round this is, counting from 1. 0 in the lobby.
   round: number;
   lastGuess: LastGuess | null; // null until someone guesses this round
+  // M8: this room's AI-made category, if the host made one.
+  customCategory: Category | null;
 }
 
 //the sever's answer to create or join
@@ -139,6 +142,10 @@ export interface ClientToServerEvents {
   "round:next": (ack: (res: ActionResult) => void) => void;
   // M5, host only. From the final leaderboard back to the lobby, scores reset.
   "room:again": (ack: (res: ActionResult) => void) => void;
+
+  // M8, host only, in the lobby. Ask the AI for a category about this topic.
+  // Can take several seconds. On success it's also picked in the settings.
+  "category:generate": (payload: { topic: string }, ack: (res: ActionResult) => void) => void;
 
   // M6: say something. Players and spectators, in any phase.
   "chat:send": (payload: { text: string }, ack: (res: ActionResult) => void) => void;

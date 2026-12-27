@@ -3,7 +3,7 @@
 // WHICH item each player was dealt, and that lives only on the server.
 //
 // Each list has exactly 24 cards (Leona's rule, 2026-12-17).
-// The AI generator in M8 will add a way to make new ones.
+// M8: a room can also have ONE AI-made category, with the id CUSTOM_ID.
 
 export interface Category {
   id: string;
@@ -69,4 +69,15 @@ export const CATEGORIES: Category[] = [
 // Finds a category by id. Returns undefined for an unknown id.
 export function findCategory(id: string): Category | undefined {
   return CATEGORIES.find((c) => c.id === id);
+}
+
+// M8
+export const CARDS_PER_CATEGORY = 24;
+export const CUSTOM_ID = "custom";
+export const MAX_TOPIC_LENGTH = 40;
+
+// The category a room has picked: built-in, or the room's own AI-made one.
+export function pickedCategory(id: string | null, custom: Category | null): Category | undefined {
+  if (id === null) return undefined;
+  return id === CUSTOM_ID ? (custom ?? undefined) : findCategory(id);
 }

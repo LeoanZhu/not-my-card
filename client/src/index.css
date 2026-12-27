@@ -781,3 +781,41 @@ main {
   font-size: 0.75rem;
   color: #7a4f00;
 }
+
+/* M8: AI categories */
+.topic-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.topic-form label {
+  flex: 1 1 12rem;
+}
+
+.topic-form .error {
+  flex-basis: 100%;
+}
+
+/* A card without a picture is just its name, so let it use the whole tile */
+.tile-noimg {
+  width: 100%;
+  min-height: 72px;
+  height: auto;
+  background: none;
+  color: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* small preview tiles: tighter, so long words fit on one line */
+.board.preview .tile {
+  padding: 0.5rem 0.2rem;
+}
+
+.board.preview .tile-noimg {
+  font-size: 0.7rem;
+}

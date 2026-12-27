@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { findCategory, WRONG_GUESS_PENALTY, type ActionResult, type GuessResult, type PublicPlayer, type RoomView } from "@card-guess/shared";
+import { pickedCategory, WRONG_GUESS_PENALTY, type ActionResult, type GuessResult, type PublicPlayer, type RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
 import { CardTile } from "./CardTile";
 import { FlipCard } from "./FlipCard";
@@ -20,7 +20,7 @@ import { isMuted, playFlip, setMuted } from "./sound";
 // has its own timer and skips the turn itself.
 export function Game({ view }: { view: RoomView }) {
   const [error, setError] = useState("");
-  const category = view.settings.categoryId ? findCategory(view.settings.categoryId) : undefined;
+  const category = pickedCategory(view.settings.categoryId, view.customCategory);
   const me = view.players.find((p) => p.id === view.youId); // undefined = spectator
   const turnPlayer = view.players.find((p) => p.id === view.turnPlayerId);
   const myTurn = me !== undefined && view.turnPlayerId === me.id;
@@ -216,7 +216,8 @@ function Table({
             onClick={() => onPeek(p.id === peekId ? null : p.id)}
             aria-label={`${p.name}: ${left} of ${total} cards left. Show their board.`}
           >
-            <CardTile item={p.card} size="small" />
+            {/* key: a new card starts fresh, even if the last one had no picture */}
+            <CardTile key={p.card} item={p.card} size="small" />
             <div className="seat-name">
               {p.name}
               {p.id === view.youId && <span className="tag you">you</span>}

@@ -7,7 +7,8 @@ import {
   DEFAULT_SETTINGS,
   FIRST_PLACE_POINTS,
   WRONG_GUESS_PENALTY,
-  findCategory,
+  pickedCategory,
+  type Category,
   type ChatMessage,
   type LastGuess,
   type Phase,
@@ -56,6 +57,7 @@ export interface Room {
   lastGuess: LastGuess | null;
   // M6
   chat: ChatMessage[]; // the latest CHAT_HISTORY messages, oldest first
+  customCategory: Category | null; // M8: the AI-made one, kept for later games
   chatCount: number; // messages ever sent here, used for message ids
 }
 
@@ -98,6 +100,7 @@ export function newRoom(code: string, host: Player): Room {
     lastGuess: null,
     chat: [],
     chatCount: 0,
+    customCategory: null,
   };
 }
 
@@ -139,6 +142,7 @@ export function buildView(room: Room, playerId: string): RoomView {
     turnEndsAt: room.turnEndsAt,
     round: room.round,
     lastGuess: room.lastGuess,
+    customCategory: room.customCategory,
   };
 }
 
@@ -202,7 +206,7 @@ export function shuffle<T>(items: T[]): T[] {
 //function that deals cards to a room's players and returns nothing
 export function dealCards(room: Room): void {
   //if the host picks a category, look it up, otherwise use undefined
-  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  const category = pickedCategory(room.settings.categoryId, room.customCategory);
   //throw error if no category
   if (!category) throw new Error("Needs to have a category selected")
   //make a shuffled copy of the category's 24 cards
@@ -282,7 +286,7 @@ export function flipProblem(room: Room, playerId: string, item: unknown): string
   if (!player) return "Only players can flip cards";
   // shape first, then the value
   if (typeof item !== "string") return "Bad request";
-  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  const category = pickedCategory(room.settings.categoryId, room.customCategory);
   if (!category || !category.items.includes(item)) return "That card isn't on the board";
   if (player.flipped.includes(item)) return "You already flipped that card";
   return null;
@@ -313,7 +317,7 @@ export function guessProblem(room: Room, playerId: string, item: unknown): strin
   if (room.phase !== "playing") return "No round in progress";
   if (room.turnPlayerId !== playerId) return "It's not your turn";
   if (typeof item !== "string") return "Bad request";
-  const category = room.settings.categoryId ? findCategory(room.settings.categoryId) : undefined;
+  const category = pickedCategory(room.settings.categoryId, room.customCategory);
   if (!category || !category.items.includes(item)) return "That card isn't on the board";
   return null;
 }

@@ -12,5 +12,6 @@ export function cardSlug(item: string): string {
 }
 
 export function cardImageUrl(item: string): string {
-  return `/cards/${cardSlug(item)}.png`;
+  // encoded, because an AI-made card can contain characters like / or ?
+  return `/cards/${encodeURIComponent(cardSlug(item))}.png`;
 }
