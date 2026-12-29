@@ -36,9 +36,9 @@ export function Home({
     <div className="home">
       <header className="hero">
         <h1>
-          Card{" "}
+          Not My{" "}
           <br />
-          Guess
+          Card
         </h1>
         <p className="tagline">Ask. Guess. Win.</p>
         <p className="tagline small">Everyone can see your card… except you!</p>

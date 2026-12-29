@@ -17,7 +17,7 @@ export function TopBar({ view }: { view: RoomView }) {
     <header className="topbar">
       <h1>
         <Avatar id="blueberry" size={44} />
-        Card Guess
+        Not My Card
       </h1>
       {view.phase !== "lobby" && (
         <div className="pills">

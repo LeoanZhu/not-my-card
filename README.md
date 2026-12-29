@@ -1,4 +1,4 @@
-# Card Guess
+# Not My Card
 
 A real-time multiplayer guessing game for 2 to 7 friends on a voice call. Everyone sees every other player's secret card but not their own, and works out their card by asking questions out loud.
 
@@ -36,6 +36,8 @@ npm run test:e2e    # three browsers play a whole match (needs Google Chrome)
 ```
 
 ## Project layout
+
+The game was first called Card Guess, so the packages inside are still named `card-guess`.
 
 | Folder    | What it holds                                                    |
 |-----------|------------------------------------------------------------------|

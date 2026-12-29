@@ -232,7 +232,7 @@ io.on("connection", (socket) => {
     }
     console.log(`player ${socket.id} said: ${payload.message}`);
     //send this event to whoever is on the other end of this socket
-    socket.emit("welcome", { message: "Welcome to Card Guess!" });
+    socket.emit("welcome", { message: "Welcome to Not My Card!" });
   });
 
   //create a room: when browser sends room:create run this function
