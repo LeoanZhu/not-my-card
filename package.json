@@ -12,10 +12,15 @@
     "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
     "typecheck": "npm run typecheck -w server && npm run build -w client",
     "test": "npm test -w server",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "concurrently": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=22.0.0 <27.0.0"
   }
 }

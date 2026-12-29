@@ -272,6 +272,15 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
+.invited {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 1rem;
+  background: var(--sky);
+  font-weight: 700;
+  text-align: center;
+}
+
 .divider {
   text-align: center;
   font-weight: 700;

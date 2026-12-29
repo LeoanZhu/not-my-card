@@ -1,0 +1,13 @@
+# M10: tells Render (render.com) how to run the game.
+services:
+  - type: web
+    name: card-guess
+    runtime: node
+    plan: free
+    # --include=dev: Vite and TypeScript are only needed to build the page
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false # typed into Render's website, never saved in this repo

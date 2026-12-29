@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { Server, type DefaultEventsMap, type Socket } from "socket.io";
 import {
   MAX_CHAT_LENGTH,
@@ -32,6 +33,7 @@ import {
 } from "./rooms.js";
 import { GenerateError, generateCategory, type GeminiConfig } from "./generate.js";
 import type { WikiConfig } from "./photos.js";
+import { staticHandler } from "./static.js";
 import { cleanAccessory, cleanAvatar, cleanChat, cleanCode, cleanName, cleanSettings, cleanTopic } from "./validate.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -74,7 +76,9 @@ type GameSocket = Socket<
   SocketData
 >;
 
-const httpServer = createServer();
+// M10: the built page. Socket.IO answers /socket.io itself; the rest is files.
+const CLIENT_DIR = process.env.CLIENT_DIR ?? fileURLToPath(new URL("../../client/dist", import.meta.url));
+const httpServer = createServer(staticHandler(CLIENT_DIR));
 
 //socket io server
 const io = new Server<

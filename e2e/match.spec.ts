@@ -63,8 +63,13 @@ test("three players finish a match", async ({ browser }) => {
   // lobby
   await leona.page.getByRole("button", { name: "Create a room" }).click();
   const code = await leona.page.locator(".room-code").innerText();
+  // Sam types the code; Ana opens an invite link, which fills it in
+  await sam.page.getByLabel("Room code").fill(code);
+  await ana.page.goto(`/?room=${code}`);
+  await expect(ana.page.getByLabel("Room code")).toHaveValue(code);
+  await ana.page.getByLabel("Your name").fill("Ana");
   for (const p of [sam, ana]) {
-    await p.page.getByLabel("Room code").fill(code);
+    await p.page.getByLabel("Room code").focus();
     await p.page.keyboard.press("Enter");
     await expect(p.page.getByText("Waiting for the host to start")).toBeVisible();
   }

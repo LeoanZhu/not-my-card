@@ -17,6 +17,13 @@ npm run dev
 
 This starts the server on http://localhost:3001 and the client on http://localhost:5173.
 
+To run it the way it runs online, with the page and server together on http://localhost:3001 (stop `npm run dev` first):
+
+```bash
+npm run build
+npm start
+```
+
 ### AI categories (optional)
 
 Copy `server/.env.example` to `server/.env`, add a free [Gemini API key](https://aistudio.google.com/apikey), and restart. Without a key, everything else still works.
@@ -234,7 +241,7 @@ The server keeps handling other events while it waits for the AI. The host might
 
 Eight packs cover all 173 League champions, four cover the 94 characters of TFT Set 19, and two cover the 30 Valorant agents. Every pack has 24 cards, so the last ones repeat some characters from pack 1. `shared/src/riotPacks.ts` lists everyone once and tops up short packs by itself, so a new champion or agent only needs adding to a list that has room.
 
-The pictures are the games' own icons, and Riot asks for [a project that uses them to be registered](https://developer.riotgames.com/policies/general). Until it is, they aren't in this repository: `npm run riot-pictures` downloads them to `client/public/cards/riot/`, which git ignores. Without them, the cards show emoji. Building on a computer that has them copies them into `client/dist`, so delete the folder before deploying a build made there.
+The pictures are the games' own icons, saved in `client/public/cards/riot/` by `npm run riot-pictures`. Riot asks for [a project that uses them to be registered](https://developer.riotgames.com/policies/general), which hasn't been done yet. To take them out, delete that folder: the cards then show emoji.
 
 ### K-pop and NBA packs
 
@@ -256,7 +263,7 @@ Seven players don't fit around an oval on a narrow screen, so below 600 pixels t
 
 ### What the end-to-end test adds
 
-The other tests call functions or send socket events, so they'd still pass if a button were missing. The end-to-end test opens three separate browsers, one of them phone-sized, and plays a 3-round match using only what a person can see and click. It includes a wrong guess and a refresh in the middle of a game. It runs against the production build on its own ports, so it doesn't disturb a running `npm run dev`.
+The other tests call functions or send socket events, so they'd still pass if a button were missing. The end-to-end test opens three separate browsers, one of them phone-sized, and plays a 3-round match using only what a person can see and click. It includes a wrong guess and a refresh in the middle of a game. It runs against the production build on its own port, so it doesn't disturb a running `npm run dev`.
 
 It's one long test on purpose. End-to-end tests are slower and break more easily, so detailed rules are checked in the faster tests.
 
@@ -281,3 +288,25 @@ At the start of a round, cards slide out from a pile in the middle of the table.
 ### The table shows everyone but you
 
 The other players sit along the far side of the table and your board is docked on the near side. The dots under each player's card show how many cards they still have up, and tapping a player shows which ones.
+
+## M10: putting it online
+
+### One server for the page and the game
+
+In development, Vite serves the page and the game server runs separately. Online, the game server also hands out the built page (`server/src/static.ts`), so there's one thing to host, one address to share and no cross-origin setup. The page connects back to whatever address it was loaded from, so no address is written into the code.
+
+The server lists the files it may send once, at startup. A request can only pick from that list, so an address like `/../server/.env` finds nothing.
+
+### Invite links
+
+"Copy invite link" copies an address like `/?room=ABCD`. Opening it fills in the code, so a friend only types a name. The link gives no more access than the code itself does.
+
+### Hosting on Render
+
+`render.yaml` holds the setup. In Render, choose New, then Blueprint, pick this repo and branch, and paste in the Gemini key when asked (or leave it out: only AI categories need it).
+
+Limits of the free plan, as of December 2026:
+
+- The server sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. An open game keeps it awake, because Socket.IO's regular "still there?" messages count as activity.
+- Render may restart it at any time. Rooms live in memory, so that ends any game in progress, as does deploying a new version.
+- It has to stay a single server. A second copy would have its own separate rooms.

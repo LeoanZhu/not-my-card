@@ -4,9 +4,9 @@
 // League and TFT come from Riot's official Data Dragon. It has no Valorant, so
 // those come from valorant-api.com, a fan site with the pictures from the game.
 //
-// Git ignores the pictures on purpose. Riot wants a project that uses them to
-// be registered first (https://developer.riotgames.com/policies/general).
-// Without them, the cards show emoji.
+// Riot wants a project that uses these pictures to be registered
+// (https://developer.riotgames.com/policies/general). To take them out, delete
+// client/public/cards/riot: the cards then show emoji.
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

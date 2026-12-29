@@ -12,6 +12,7 @@ import {
 } from "@card-guess/shared";
 import { Avatar } from "./Avatar";
 import { CardTile } from "./CardTile";
+import { inviteLink } from "./invite";
 import { socket } from "./socket";
 
 // the headings in the category list, each once
@@ -169,7 +170,7 @@ function RoomCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(inviteLink(code));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -181,7 +182,7 @@ function RoomCode({ code }: { code: string }) {
       <span className="label">Room code</span>
       <span className="room-code">{code}</span>
       <button className="secondary small" onClick={copy}>
-        {copied ? "Copied!" : "Copy code"}
+        {copied ? "Copied!" : "Copy invite link"}
       </button>
     </div>
   );

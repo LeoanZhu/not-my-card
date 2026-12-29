@@ -3,6 +3,7 @@ import { CHAT_HISTORY, type ChatMessage, type RoomResult, type RoomView } from "
 import { socket } from "./socket";
 import { Home } from "./Home";
 import { Room } from "./Room";
+import { clearInvite } from "./invite";
 import { clearSession, loadSession, saveSession } from "./session";
 
 //flow: page appears -> listeners set up -> connect ->
@@ -111,6 +112,7 @@ function App() {
       setView(res.view);
       setChat(res.chat);
       saveSession({ code: res.view.code, token: res.token });
+      clearInvite();
       setError("");
     } else {
       setError(res.error);

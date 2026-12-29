@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { RoomResult } from "@card-guess/shared";
 import { Avatar } from "./Avatar";
 import { AccessoryPicker, AvatarPicker } from "./AvatarPicker";
+import { invitedCode } from "./invite";
 import { startingAccessory, startingAvatar } from "./savedAvatar";
 import { socket } from "./socket";
 
@@ -16,9 +17,11 @@ export function Home({
   onResult: (res: RoomResult) => void;
 }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(invitedCode);
   const [avatar, setAvatar] = useState(startingAvatar);
   const [accessory, setAccessory] = useState(startingAccessory);
+
+  const [invited] = useState(() => code !== "");
 
   const createRoom = () => {
     socket.emit("room:create", { name, avatar, accessory }, onResult);
@@ -54,11 +57,18 @@ export function Home({
         <AvatarPicker value={avatar} onChange={setAvatar} />
         <AccessoryPicker avatar={avatar} value={accessory} onChange={setAccessory} />
 
-        <button onClick={createRoom} disabled={!connected}>
-          Create a room
-        </button>
-
-        <div className="divider">or join a friend</div>
+        {invited ? (
+          <p className="invited" role="status">
+            You're invited! 💌 Add your name, then press Join.
+          </p>
+        ) : (
+          <>
+            <button onClick={createRoom} disabled={!connected}>
+              Create a room
+            </button>
+            <div className="divider">or join a friend</div>
+          </>
+        )}
 
         {/* a form, so Enter works after typing the code */}
         <form className="row" onSubmit={joinRoom}>
@@ -73,6 +83,15 @@ export function Home({
           />
           <button disabled={!connected}>Join</button>
         </form>
+
+        {invited && (
+          <>
+            <div className="divider">or start your own</div>
+            <button className="secondary" onClick={createRoom} disabled={!connected}>
+              Create a room
+            </button>
+          </>
+        )}
 
         {error && (
           <p className="error" role="alert">

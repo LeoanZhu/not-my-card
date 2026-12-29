@@ -6,6 +6,3 @@ dist
 dist-e2e
 test-results
 playwright-report
-
-# Riot's pictures, for this computer only (scripts/riot-pictures.mjs)
-client/public/cards/riot
