@@ -3,7 +3,7 @@ services:
   - type: web
     name: not-my-card
     runtime: node
-    plan: 0.5c-512mb # $7 a month; `free` sleeps after 15 quiet minutes
+    plan: free # sleeps after 15 quiet minutes; 0.5c-512mb ($7 a month) doesn't
     # --include=dev: Vite and TypeScript are only needed to build the page
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
