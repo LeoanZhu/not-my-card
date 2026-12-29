@@ -68,8 +68,8 @@ test("buildView never includes socket ids", () => {
   const view = buildView(room, room.players[1].id);
   assert.equal(JSON.stringify(view).includes("socket-"), false);
   assert.deepEqual(view.players, [
-    { id: room.players[0].id, name: "Leona", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
-    { id: room.players[1].id, name: "Sam", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
+    { id: room.players[0].id, name: "Leona", avatar: "cat", accessory: "none", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
+    { id: room.players[1].id, name: "Sam", avatar: "cat", accessory: "none", points: 0, card: null, flipped: [], place: null, roundPoints: 0, connected: true },
   ]);
 });
 

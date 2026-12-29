@@ -1,21 +1,20 @@
 import { useEffect, useState } from "react";
 import { CHAT_HISTORY, type ChatMessage, type RoomResult, type RoomView } from "@card-guess/shared";
 import { socket } from "./socket";
+import { Home } from "./Home";
 import { Room } from "./Room";
 import { clearSession, loadSession, saveSession } from "./session";
 
 //flow: page appears -> listeners set up -> connect ->
-//server logs it -> connect fires -> status is connected and hello is sent ->
-//server logs message and send welcome -> message appears
+//server logs it -> connect fires -> status is connected and hello is sent
 //
 //M1 lobby: no room yet -> type a name -> Create room OR type a code and Join ->
 //server answers through the ack -> we save the RoomView -> the room screen shows.
 //After that, every "room:update" from the server replaces the saved view.
 function App() {
-  //state: status starts as not connected yet and welcome starts empty
-  //calling setStatus and setWelcome changes the value and makes React redraw the page
-  const [status, setStatus] = useState("not connected yet");
-  const [welcome, setWelcome] = useState("");
+  //state: status starts as connecting
+  //calling setStatus changes the value and makes React redraw the page
+  const [status, setStatus] = useState("connecting…");
 
   //the room I'm in, exactly as the server sent it. null = in the lobby
   const [view, setView] = useState<RoomView | null>(null);
@@ -24,9 +23,6 @@ function App() {
   const [rejoining, setRejoining] = useState(() => loadSession() !== null);
   //M6: the room's chat, oldest first
   const [chat, setChat] = useState<ChatMessage[]>([]);
-  //what's typed in the two boxes
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
   //last error the server sent back, shown under the form
   const [error, setError] = useState("");
 
@@ -65,12 +61,6 @@ function App() {
     };
     socket.on("disconnect", onDisconnect)
 
-    //when the server sends welcome, save its message into state to appear on screen
-    const onWelcome = (payload: { message: string }) => {
-      setWelcome(payload.message);
-    }
-    socket.on("welcome", onWelcome);
-
     //retrying when there is a connection error
     const onConnectError = () => {
       setStatus("can't reach server, retrying...")
@@ -106,7 +96,6 @@ function App() {
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
-      socket.off("welcome", onWelcome);
       socket.off('connect_error', onConnectError)
       socket.off("room:update", onRoomUpdate);
       socket.off("chat:message", onChatMessage);
@@ -128,14 +117,6 @@ function App() {
     }
   };
 
-  const createRoom = () => {
-    socket.emit("room:create", { name }, handleResult);
-  };
-
-  const joinRoom = () => {
-    socket.emit("room:join", { code, name }, handleResult);
-  };
-
   const leaveRoom = () => {
     socket.emit("room:leave");
     clearSession();
@@ -146,45 +127,17 @@ function App() {
 
   return (
     <main>
-      <h1>Card Guess</h1>
-      <p className="status">Status: {status}</p>
-      {welcome && <p className="status">Server says: {welcome}</p>}
+      {/* only worth showing when something's wrong; mid-game there's a banner */}
+      {!connected && view === null && (
+        <p className="status" role="status">
+          {status}
+        </p>
+      )}
 
       {view === null && rejoining ? (
         <p className="banner">Getting you back into your game…</p>
       ) : view === null ? (
-        <section className="card">
-          <label>
-            Your name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={20}
-              placeholder="e.g. Leona"
-            />
-          </label>
-
-          <button onClick={createRoom} disabled={!connected}>
-            Create a room
-          </button>
-
-          <div className="divider">or join a friend</div>
-
-          <div className="row">
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              maxLength={4}
-              placeholder="CODE"
-              className="code-input"
-            />
-            <button onClick={joinRoom} disabled={!connected}>
-              Join
-            </button>
-          </div>
-
-          {error && <p className="error">{error}</p>}
-        </section>
+        <Home connected={connected} error={error} onResult={handleResult} />
       ) : (
         <>
           {!connected && (
@@ -194,7 +147,7 @@ function App() {
           )}
           {/* inert = nothing inside can be clicked. Socket.IO would otherwise
               save up clicks made offline and send them all later */}
-          <div inert={!connected} className={connected ? "" : "faded"}>
+          <div inert={!connected} className={connected ? "room" : "room faded"}>
             <Room view={view} chat={chat} onLeave={leaveRoom} />
           </div>
         </>

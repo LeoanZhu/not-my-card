@@ -3,11 +3,14 @@
 // what each player is allowed to see.
 import { randomUUID } from "node:crypto";
 import {
+  AVATARS,
   CHAT_HISTORY,
   DEFAULT_SETTINGS,
   FIRST_PLACE_POINTS,
   WRONG_GUESS_PENALTY,
   pickedCategory,
+  type AccessoryId,
+  type AvatarId,
   type Category,
   type ChatMessage,
   type LastGuess,
@@ -27,6 +30,8 @@ export interface Player {
   socketId: string; // current connection, changes on refresh
   connected: boolean; // M7: false while we hold the seat of someone who dropped
   name: string;
+  avatar: AvatarId;
+  accessory: AccessoryId;
   points: number; // match total, can go below zero
   // M3: the secret card. null before the game starts and for spectators.
   // This is the ONE field that buildView must hide from its owner.
@@ -68,13 +73,20 @@ export const rooms = new Map<string, Room>();
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 4;
 
-export function newPlayer(socketId: string, name: string): Player {
+export function newPlayer(
+  socketId: string,
+  name: string,
+  avatar: AvatarId = AVATARS[0],
+  accessory: AccessoryId = "none",
+): Player {
   return {
     id: randomUUID(),
     token: randomUUID(),
     socketId,
     connected: true,
     name,
+    avatar,
+    accessory,
     points: 0,
     card: null,
     flipped: [],
@@ -155,6 +167,8 @@ export function toPublic(p: Player, viewerId: string, roundOver = false): Public
     //copues player's id, name, score
     id: p.id,
     name: p.name,
+    avatar: p.avatar,
+    accessory: p.accessory,
     points: p.points,
     //if player == person looking (and still guessing) the card is hidden (null)
     card: hidden ? null : p.card,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanChat, cleanCode, cleanName, cleanSettings } from "./validate.js";
+import { cleanAccessory, cleanAvatar, cleanChat, cleanCode, cleanName, cleanSettings } from "./validate.js";
 
 test("cleanName rejects anything that isn't a string, without crashing", () => {
   for (const bad of [undefined, null, 42, {}, [], true]) {
@@ -92,4 +92,14 @@ test("cleanChat trims, keeps HTML as plain characters, and rejects bad input", (
     assert.equal(cleanChat(bad), null);
   }
   assert.equal(cleanChat("x".repeat(200))?.length, 200);
+});
+
+test("cleanAvatar keeps known characters and replaces anything else", () => {
+  assert.equal(cleanAvatar("fox"), "fox");
+  for (const bad of ["dragon", "", null, undefined, 5, {}]) assert.equal(cleanAvatar(bad), "cat");
+});
+
+test("cleanAccessory keeps known accessories and replaces anything else with none", () => {
+  assert.equal(cleanAccessory("bow tie"), "bow tie");
+  for (const bad of ["sword", "", null, undefined, 5, {}]) assert.equal(cleanAccessory(bad), "none");
 });

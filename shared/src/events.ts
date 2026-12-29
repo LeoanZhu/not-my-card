@@ -8,6 +8,7 @@
 // Only put things here that are SAFE to send to a browser. The full Room
 // (with socket ids and everyone's secret card) lives in server/src/rooms.ts.
 
+import type { AccessoryId, AvatarId } from "./avatars.js";
 import type { Category } from "./categories.js";
 import type { Settings } from "./settings.js";
 
@@ -17,6 +18,8 @@ import type { Settings } from "./settings.js";
 export interface PublicPlayer {
     id: string;
     name: string;
+    avatar: AvatarId; // the character they picked
+    accessory: AccessoryId; // and what it's wearing
     points: number; // shown under each name; the total for the whole match
     // M3: the card this player was dealt. null in TWO cases:
     //   - it's YOUR card and you're still guessing (the server never sends it).
@@ -119,8 +122,8 @@ export interface ClientToServerEvents {
   //  text message, and it expects nothing back.
   hello: (payload: { message: string }) => void;
 
-  "room:create": (payload: { name: string }, ack: (res: RoomResult) => void) => void;
-  "room:join": (payload: { code: string; name: string }, ack: (res: RoomResult) => void) => void; 
+  "room:create": (payload: { name: string; avatar?: AvatarId; accessory?: AccessoryId }, ack: (res: RoomResult) => void) => void;
+  "room:join": (payload: { code: string; name: string; avatar?: AvatarId; accessory?: AccessoryId }, ack: (res: RoomResult) => void) => void; 
   "room:leave": () => void;
   // M7: take your seat back after a refresh or a dropped connection.
   "room:rejoin": (payload: { code: string; token: string }, ack: (res: RoomResult) => void) => void;

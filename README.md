@@ -21,6 +21,13 @@ This starts the server on http://localhost:3001 and the client on http://localho
 
 Copy `server/.env.example` to `server/.env`, add a free [Gemini API key](https://aistudio.google.com/apikey), and restart. Without a key, everything else still works.
 
+### Tests
+
+```bash
+npm test            # game rules, and the server over real sockets
+npm run test:e2e    # three browsers play a whole match (needs Google Chrome)
+```
+
 ## Project layout
 
 | Folder    | What it holds                                                    |
@@ -213,7 +220,7 @@ The host types a topic, and the server asks Google's Gemini API for cards. The b
 
 ### The AI's answer is checked like any other input
 
-The request includes a schema, so the reply should be a list of names. The server still checks it: it drops repeats, blanks, long names and anything that isn't text, then needs 24 left. It asks for 30, so a few bad ones don't matter. The names are shown as plain text, like chat.
+The request includes a schema, so the reply should be a list of cards, each with a name, an emoji and a Wikipedia article title. The server still checks it: it drops repeats, blanks, long names and anything that isn't text, then needs 24 left. It asks for 30, so a few bad ones don't matter. The names are shown as plain text, like chat.
 
 ### Failing is normal
 
@@ -222,3 +229,55 @@ The service can be down, slow, or out of free requests. Each case gives the host
 ### Things change while you wait
 
 The server keeps handling other events while it waits for the AI. The host might start the game in the meantime, so the room is checked again when the answer arrives, and a late category is thrown away. Each room can have one request at a time, so pressing the button twice doesn't use two of the free requests.
+
+### League of Legends, TFT and Valorant packs
+
+Eight packs cover all 173 League champions, four cover the 94 characters of TFT Set 19, and two cover the 30 Valorant agents. Every pack has 24 cards, so the last ones repeat some characters from pack 1. `shared/src/riotPacks.ts` lists everyone once and tops up short packs by itself, so a new champion or agent only needs adding to a list that has room.
+
+The pictures are the games' own icons, and Riot asks for [a project that uses them to be registered](https://developer.riotgames.com/policies/general). Until it is, they aren't in this repository: `npm run riot-pictures` downloads them to `client/public/cards/riot/`, which git ignores. Without them, the cards show emoji. Building on a computer that has them copies them into `client/dist`, so delete the folder before deploying a build made there.
+
+### K-pop and NBA packs
+
+Female idols, K-pop groups and NBA players, picked for being popular in December 2026. The photos are freely licensed ones from Wikimedia, so they're stored in the project, with everyone credited under "Photo credits". To change who's in a pack, edit the lists in `scripts/photo-packs.mjs` and run `npm run photo-packs`.
+
+### Pictures come from Wikipedia
+
+The server looks up all 24 articles in one request and uses each one's main picture, so nothing is generated and no key is needed. A second request gets each photo's author and licence, which players can see under "Photo credits". Only freely licensed photos are used, and one without licence details is skipped. That rules out most cartoon and film characters, so those cards show the emoji.
+
+A wrong picture is worse than none, so a photo is also skipped when the title leads to a section of a longer article (such as a list of characters), or when two cards lead to the same article. Photos are optional: if Wikipedia is slow or down, the category still works with emoji.
+
+Browsers load the photos straight from Wikimedia, so it sees players' IP addresses, but not which page asked. Built-in categories don't contact any other site.
+
+## M9: polish, phone layout, end-to-end test
+
+### Phones get a different layout
+
+Seven players don't fit around an oval on a narrow screen, so below 600 pixels the seats become a grid. The board shows four cards across, and the turn bar sticks to the top so the timer and Next stay in reach while scrolling. It's all CSS media queries: the same components are used at every size.
+
+### What the end-to-end test adds
+
+The other tests call functions or send socket events, so they'd still pass if a button were missing. The end-to-end test opens three separate browsers, one of them phone-sized, and plays a 3-round match using only what a person can see and click. It includes a wrong guess and a refresh in the middle of a game. It runs against the production build on its own ports, so it doesn't disturb a running `npm run dev`.
+
+It's one long test on purpose. End-to-end tests are slower and break more easily, so detailed rules are checked in the faster tests.
+
+### The Blueberry Milk theme
+
+Every colour is a CSS variable at the top of `client/src/index.css`, so the whole game can be recoloured from one place. The fonts (Fredoka and Nunito, both under the SIL Open Font License) are bundled with the app, so players' browsers don't contact a font service. All movement switches off for people whose device is set to reduce motion.
+
+### Characters
+
+Players pick one of eight characters, drawn as SVG in `Avatar.tsx`. They share one face, so adding another only takes a new head and ears, plus its id in `shared/src/avatars.ts`. The server checks the id like anything else from a browser, but since it's only decoration, an unknown one falls back to the cat instead of refusing the player. Two players can pick the same one.
+
+Each character can also wear one of seven accessories. All the heads are the same size and in the same place, so every accessory is drawn once and fits all of them. The server treats it the same way: an unknown accessory becomes "none".
+
+### The podium and dancing
+
+The final leaderboard shows the top three on a podium. Players who tied share a step, so two winners stand together on step 1 and there's no step 2. `Dancer.tsx` puts the usual head on a small body, and CSS moves the parts.
+
+### Dealing the cards
+
+At the start of a round, cards slide out from a pile in the middle of the table. The page is laid out first with every card in its final place. Then `dealCards.ts` measures how far each card is from the pile and animates that distance, so it works with any number of players and on any screen size. It's only for show: the server has already dealt, and nothing waits for the animation. A refresh in the middle of a round doesn't deal again.
+
+### The table shows everyone but you
+
+The other players sit along the far side of the table and your board is docked on the near side. The dots under each player's card show how many cards they still have up, and tapping a player shows which ones.

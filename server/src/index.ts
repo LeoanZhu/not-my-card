@@ -31,7 +31,8 @@ import {
   type Room,
 } from "./rooms.js";
 import { GenerateError, generateCategory, type GeminiConfig } from "./generate.js";
-import { cleanChat, cleanCode, cleanName, cleanSettings, cleanTopic } from "./validate.js";
+import type { WikiConfig } from "./photos.js";
+import { cleanAccessory, cleanAvatar, cleanChat, cleanCode, cleanName, cleanSettings, cleanTopic } from "./validate.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
@@ -48,6 +49,11 @@ const GEMINI: GeminiConfig = {
   url: process.env.GEMINI_URL ?? "https://generativelanguage.googleapis.com/v1beta/interactions",
   model: process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite",
   timeoutMs: 30_000,
+};
+// Where photos for AI cards come from. Tests use a pretend one.
+const WIKI: WikiConfig = {
+  url: process.env.WIKI_URL ?? "https://en.wikipedia.org/w/api.php",
+  timeoutMs: 5_000,
 };
 // Rooms waiting for the AI, so pressing the button twice makes one request.
 const generating = new Set<string>();
@@ -244,7 +250,7 @@ io.on("connection", (socket) => {
     //check if name is null
     if (!name) return ack({ ok: false, error: "Name must be 1 to 20 characters" })
     //make the player: new permanent id, current socketId and clean name
-    const player = newPlayer(socket.id, name)
+    const player = newPlayer(socket.id, name, cleanAvatar(payload.avatar), cleanAccessory(payload.accessory))
     //build the room with the code, creater is the host and the only player
     const room = newRoom(uniqueCode(), player)
     //save the room into rooms map, so others can find it by code
@@ -288,7 +294,7 @@ io.on("connection", (socket) => {
     if (everyone(room).some((p) => p.name.toLowerCase() === name.toLowerCase())) return ack({ ok: false, error: "name taken"}); 
     // M2: in the lobby you join as a player. Once the game is playing the
     // room is locked, so you join as a spectator instead.
-    const player = newPlayer(socket.id, name)
+    const player = newPlayer(socket.id, name, cleanAvatar(payload.avatar), cleanAccessory(payload.accessory))
     if (room.phase === "lobby") {
       if (room.players.length >= MAX_PLAYERS) return ack({ ok: false, error: "max players reached"});
       room.players.push(player);
@@ -379,7 +385,7 @@ io.on("connection", (socket) => {
 
     generating.add(room.code);
     try {
-      const category = await generateCategory(topic, GEMINI);
+      const category = await generateCategory(topic, GEMINI, WIKI);
       // Other events ran while we waited, so check again: the room may have
       // closed, or the game may have started with a different category.
       if (rooms.get(room.code) !== room || room.phase !== "lobby") {

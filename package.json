@@ -7,11 +7,15 @@
     "client"
   ],
   "scripts": {
+    "photo-packs": "tsx scripts/photo-packs.mjs",
+    "riot-pictures": "tsx scripts/riot-pictures.mjs",
     "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
     "typecheck": "npm run typecheck -w server && npm run build -w client",
-    "test": "npm test -w server"
+    "test": "npm test -w server",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^10.1.0"
   }
 }

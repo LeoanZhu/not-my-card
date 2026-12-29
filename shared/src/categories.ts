@@ -2,13 +2,32 @@
 // player sees the whole list as their board. What stays secret (from M3) is
 // WHICH item each player was dealt, and that lives only on the server.
 //
-// Each list has exactly 24 cards (Leona's rule, 2026-12-17).
+// Each list has exactly 24 cards (Leona's rule, 2026-12-17). The packs in
+// riotPacks.ts repeat a few characters to get there.
 // M8: a room can also have ONE AI-made category, with the id CUSTOM_ID.
+
+import { PHOTO_PACKS } from "./photoPacks.js";
+import { RIOT_PACKS } from "./riotPacks.js";
 
 export interface Category {
   id: string;
   name: string;
+  group?: string; // heading in the host's list, for categories that come in packs
   items: string[];
+  art?: CardArt[]; // for photos (AI-made, League). Without it, cards use the drawings (cards.ts)
+  artCredit?: string; // one credit for all the photos, instead of one each
+}
+
+export interface CardArt {
+  item: string;
+  emoji: string; // shown when there's no photo
+  photo: CardPhoto | null;
+}
+
+export interface CardPhoto {
+  url: string;
+  credit: string; // author and licence, as plain text
+  page: string; // where the photo and its licence are described
 }
 
 export const CATEGORIES: Category[] = [
@@ -64,6 +83,8 @@ export const CATEGORIES: Category[] = [
       "Snowboarding", "Table tennis",
     ],
   },
+  ...PHOTO_PACKS,
+  ...RIOT_PACKS,
 ];
 
 // Finds a category by id. Returns undefined for an unknown id.
@@ -72,7 +93,6 @@ export function findCategory(id: string): Category | undefined {
 }
 
 // M8
-export const CARDS_PER_CATEGORY = 24;
 export const CUSTOM_ID = "custom";
 export const MAX_TOPIC_LENGTH = 40;
 

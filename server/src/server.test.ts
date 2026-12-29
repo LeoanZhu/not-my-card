@@ -29,13 +29,15 @@ const clients: Client[] = [];
 const aiCards = Array.from({ length: 30 }, (_, i) => `Planet ${i + 1}`);
 let aiCalls = 0;
 const fakeAi = createServer((req, res) => {
+  // It's also a pretend Wikipedia, which is down: cards must work without photos
+  if (req.method === "GET") return res.writeHead(503).end();
   let data = "";
   req.on("data", (c) => (data += c));
   req.on("end", () => {
     aiCalls++;
     const { input } = JSON.parse(data);
     if (input === "outage") return res.writeHead(503).end();
-    const text = JSON.stringify({ items: aiCards });
+    const text = JSON.stringify({ items: aiCards.map((name) => ({ name, emoji: "🪐", wiki: name })) });
     const body = JSON.stringify({ steps: [{ type: "model_output", content: [{ type: "text", text }] }] });
     setTimeout(() => res.end(body), input === "slow" ? 300 : 0);
   });
@@ -45,7 +47,7 @@ before(async () => {
   await new Promise<void>((r) => fakeAi.listen(0, r));
   const GEMINI_URL = `http://localhost:${(fakeAi.address() as AddressInfo).port}`;
   server = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01", RECONNECT_GRACE_MS: "600", GEMINI_URL, GEMINI_API_KEY: "test-key" }, // M4: 50 s turn = 0.5 s
+    env: { ...process.env, PORT: String(PORT), TIMER_SCALE: "0.01", RECONNECT_GRACE_MS: "600", GEMINI_URL, WIKI_URL: GEMINI_URL, GEMINI_API_KEY: "test-key" }, // M4: 50 s turn = 0.5 s
     stdio: ["ignore", "pipe", "inherit"],
   });
   // Wait until the server prints that it's listening.
@@ -575,6 +577,7 @@ test("a topic makes a playable game", async () => {
   assert.equal(view.settings.categoryId, "custom", "picked automatically");
   assert.equal(view.customCategory!.name, "Planets");
   assert.equal(view.customCategory!.items.length, 24);
+  assert.deepEqual(view.customCategory!.art![0], { item: "Planet 1", emoji: "🪐", photo: null });
   assert.equal((await setSettings(host, { ...noTimer, categoryId: "custom", rounds: 1 })).ok, true);
   await wait(30);
   const views = [nextUpdate(host), nextUpdate(guest)];
@@ -623,4 +626,14 @@ test("a category that arrives after Start doesn't change the game", async () => 
 test("'custom' can't be picked before one exists", async () => {
   const { host } = await twoPlayerRoom();
   assert.equal((await setSettings(host, { ...good, categoryId: "custom" })).ok, false);
+});
+
+test("everyone sees the character a player picked", async () => {
+  const { host, code } = await twoPlayerRoom();
+  const update = nextUpdate(host);
+  const fox = await connect();
+  fox.emit("room:join", { code, name: "Foxy", avatar: "fox", accessory: "beret" }, () => {});
+  const foxy = (await update).players.find((p) => p.name === "Foxy")!;
+  assert.equal(foxy.avatar, "fox");
+  assert.equal(foxy.accessory, "beret");
 });

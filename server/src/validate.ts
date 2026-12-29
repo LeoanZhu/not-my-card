@@ -10,11 +10,15 @@
 // Skipping step 1 is the M0 crash: calling .trim() on null throws.
 
 import {
+  ACCESSORIES,
+  AVATARS,
   MAX_CHAT_LENGTH,
   MAX_TOPIC_LENGTH,
   ROUND_OPTIONS,
   TIMER_OPTIONS,
   pickedCategory,
+  type AccessoryId,
+  type AvatarId,
   type Category,
   type Settings,
 } from "@card-guess/shared";
@@ -82,4 +86,15 @@ export function cleanTopic(raw: unknown): string | null {
   const topic = raw.replace(/\s+/g, " ").trim();
   if (topic.length === 0 || topic.length > MAX_TOPIC_LENGTH) return null;
   return topic;
+}
+
+// The character a player picked. It's only decoration, so an unknown one
+// falls back to the first instead of refusing to let them in.
+export function cleanAvatar(raw: unknown): AvatarId {
+  return AVATARS.find((a) => a === raw) ?? AVATARS[0];
+}
+
+// Same idea for what it's wearing: anything unknown means nothing.
+export function cleanAccessory(raw: unknown): AccessoryId {
+  return ACCESSORIES.find((a) => a === raw) ?? "none";
 }

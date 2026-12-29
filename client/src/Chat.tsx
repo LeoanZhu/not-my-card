@@ -41,7 +41,7 @@ export function Chat({ messages, youId }: { messages: ChatMessage[]; youId: stri
   if (!open) {
     return (
       <button className="chat-open" onClick={() => setOpen(true)}>
-        Chat
+        <span aria-hidden="true">💬</span> Chat
         {unread > 0 && (
           <span className="chat-unread" aria-label={`${unread} unread`}>
             {unread}
