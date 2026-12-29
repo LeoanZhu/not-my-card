@@ -305,8 +305,9 @@ The server lists the files it may send once, at startup. A request can only pick
 
 `render.yaml` holds the setup. In Render, choose New, then Blueprint, pick this repo and branch, and paste in the Gemini key when asked (or leave it out: only AI categories need it).
 
-Limits of the free plan, as of December 2026:
+The setup uses the $7 a month plan (price as of December 2026). The free plan also works, but it sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it.
 
-- The server sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. An open game keeps it awake, because Socket.IO's regular "still there?" messages count as activity.
-- Render may restart it at any time. Rooms live in memory, so that ends any game in progress, as does deploying a new version.
+Rooms live in memory, which has two effects:
+
+- A restart ends any game in progress, and so does deploying a new version.
 - It has to stay a single server. A second copy would have its own separate rooms.

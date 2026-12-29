@@ -3,7 +3,7 @@ services:
   - type: web
     name: card-guess
     runtime: node
-    plan: free
+    plan: 0.5c-512mb # $7 a month; `free` sleeps after 15 quiet minutes
     # --include=dev: Vite and TypeScript are only needed to build the page
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
