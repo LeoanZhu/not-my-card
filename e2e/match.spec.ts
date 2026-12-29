@@ -69,6 +69,8 @@ test("three players finish a match", async ({ browser }) => {
   await expect(ana.page.getByLabel("Room code")).toHaveValue(code);
   await ana.page.getByLabel("Your name").fill("Ana");
   for (const p of [sam, ana]) {
+    // Join stays off until the page has connected, which takes longer online
+    await expect(p.page.getByRole("button", { name: "Join" })).toBeEnabled();
     await p.page.getByLabel("Room code").focus();
     await p.page.keyboard.press("Enter");
     await expect(p.page.getByText("Waiting for the host to start")).toBeVisible();

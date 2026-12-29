@@ -364,7 +364,9 @@ io.on("connection", (socket) => {
     //setting lock once the game starts
     if (room.phase !== "lobby") return ack({ ok: false, error: "game in process"})
     //runs a setting field check
-    const settings = cleanSettings(payload, room.customCategory);
+    //M10: the browser sends only what changed, so add it to the current settings
+    if (payload === null || typeof payload !== "object") return ack({ ok: false, error: "Invalid settings"})
+    const settings = cleanSettings({ ...room.settings, ...payload }, room.customCategory);
     //if setting is null reject
     if (settings === null) return ack({ ok: false, error: "Invalid settings"})
     //saves the clean settings

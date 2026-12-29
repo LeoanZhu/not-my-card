@@ -128,9 +128,9 @@ export interface ClientToServerEvents {
   // M7: take your seat back after a refresh or a dropped connection.
   "room:rejoin": (payload: { code: string; token: string }, ack: (res: RoomResult) => void) => void;
 
-  // M2, host only. The browser sends the WHOLE settings object every time;
-  // the server checks every field and replaces the old settings.
-  "room:settings": (settings: Settings, ack: (res: ActionResult) => void) => void;
+  // M2, host only. The browser sends only what changed (M10); the server adds
+  // it to the current settings and checks every field.
+  "room:settings": (change: Partial<Settings>, ack: (res: ActionResult) => void) => void;
   // M2, host only. Locks the room. M3: also deals every player a card.
   "room:start": (ack: (res: ActionResult) => void) => void;
 

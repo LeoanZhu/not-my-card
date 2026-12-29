@@ -39,10 +39,11 @@ export function Lobby({ view }: { view: RoomView }) {
   // The server answers every host action with ok or an error.
   const handleAction = (res: ActionResult) => setError(res.ok ? "" : res.error);
 
-  // Send the WHOLE settings object with one field changed. The server
-  // checks every field and sends everyone the new view.
+  // Send only the field that changed. Sending all of them would include old
+  // values: online, a second change made before the first one's reply arrives
+  // would undo it.
   const changeSettings = (change: Partial<Settings>) => {
-    socket.emit("room:settings", { ...settings, ...change }, handleAction);
+    socket.emit("room:settings", change, handleAction);
   };
 
   const startGame = () => socket.emit("room:start", handleAction);

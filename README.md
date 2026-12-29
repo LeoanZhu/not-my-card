@@ -103,6 +103,10 @@ The host can't type numbers. The turn timer is a slider with six stops (off, 50,
 
 There's no target score. A game lasts the number of rounds the host picked, then everyone sees a leaderboard. Points are shown under each player's name.
 
+### The browser sends only the setting that changed
+
+It used to send all of them. That worked on one computer, but online a host could change the timer before the reply to their category change had arrived, and the old category in the second message undid the first. Now the server adds each change to the settings it already has, then checks the result.
+
 ### Scoring rule
 
 Everyone who guesses correctly scores, except the last player to guess, who gets 0. First place always gets 15, and the places between are evenly spaced: with 2 players it's 15 and 0, with 4 it's 15, 10, 5, 0, and with 6 it's 15, 12, 9, 6, 3, 0. Uneven splits round up, so 7 players get 15, 13, 10, 8, 5, 3, 0. Keeping first place at 15 means winning a small game still feels worth it.

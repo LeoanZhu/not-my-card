@@ -119,6 +119,20 @@ test("the server rejects a bad setting from the host", async () => {
   }
 });
 
+test("two quick settings changes both count", async () => {
+  // online, the second is often sent before the first one's reply arrives
+  const { host, guest } = await twoPlayerRoom();
+  const results = await Promise.all([
+    setSettings(host, { categoryId: "animals" }),
+    setSettings(host, { timerSeconds: 100 }),
+    setSettings(host, { rounds: 5 }),
+  ]);
+  assert.ok(results.every((r) => r.ok));
+  const seen = nextUpdate(guest);
+  await setSettings(host, {});
+  assert.deepEqual((await seen).settings, { categoryId: "animals", timerSeconds: 100, rounds: 5 });
+});
+
 test("a good settings change from the host reaches every player", async () => {
   const { host, guest } = await twoPlayerRoom();
   const guestUpdate = nextUpdate(guest);
