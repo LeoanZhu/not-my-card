@@ -31,9 +31,9 @@ test("category ids are unique", () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test("every NBA and K-pop card has its photo file, a credit and a link", () => {
+test("every photo pack card has its picture file, a credit and a link", () => {
   const packs = CATEGORIES.filter((c) => c.art?.[0].photo?.url.startsWith("/cards/photos/"));
-  assert.equal(packs.length, 3);
+  assert.equal(packs.length, 5);
   for (const c of packs) {
     for (const { item, photo } of c.art!) {
       assert.ok(existsSync(new URL(`../../client/public${photo!.url}`, import.meta.url)), `no photo of ${item}`);

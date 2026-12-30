@@ -713,6 +713,7 @@ input[type="range"] {
 
 .photo.logo {
   object-fit: contain;
+  object-position: center;
   border-radius: 0;
 }
 
@@ -1143,6 +1144,10 @@ button.pill {
 .panel-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+.reset {
+  margin-right: 1rem;
 }
 
 .panel .error {

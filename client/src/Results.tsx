@@ -58,7 +58,10 @@ export function Results({ view }: { view: RoomView }) {
         ))}
       </ol>
       {isHost ? (
-        <button onClick={next}>{final ? "Play again" : "Next round"}</button>
+        <>
+          <button onClick={next}>{final ? "Play again" : "Next round"}</button>
+          {final && <p className="hint">You can pick a new category before the next game starts.</p>}
+        </>
       ) : (
         <p className="label">Waiting for the host to {final ? "start a new game" : "start the next round"}…</p>
       )}

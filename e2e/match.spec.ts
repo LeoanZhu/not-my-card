@@ -110,6 +110,10 @@ test("three players finish a match", async ({ browser }) => {
       await expect(flipped).toBeVisible();
       await expect(sam.page.locator(".my-card")).toContainText("Your card");
 
+      // Reset turns it back up
+      await sam.page.getByRole("button", { name: "Reset" }).click();
+      await expect(sam.page.getByRole("button", { name: "Flip down Lion" })).toBeEnabled();
+
       // a wrong guess costs points and passes the turn
       const first = await whoseTurn(players);
       const wrong = cards.get(players.find((p) => p !== first)!.name)!;
@@ -156,4 +160,10 @@ test("three players finish a match", async ({ browser }) => {
 
   await leona.page.getByRole("button", { name: "Play again" }).click();
   await expect(sam.page.getByText("Waiting for the host to start")).toBeVisible();
+
+  // and the next game can use another category
+  await leona.page.getByLabel("Category").selectOption("fastfood");
+  await expect(sam.page.getByText("Fast food", { exact: true })).toBeVisible();
+  await leona.page.getByRole("button", { name: "Start game" }).click();
+  for (const p of players) await expect(p.page.getByRole("button", { name: "Flip down Burger King" })).toBeVisible();
 });

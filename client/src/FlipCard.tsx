@@ -2,7 +2,7 @@ import { CardFace } from "./CardFace";
 
 // One card on YOUR board, standing up in 3D. Flipping it tips it over onto
 // its face (CSS rotateX, see .flip-card in index.css), so you see the card
-// back. There's no flipping back up (Leona's rule).
+// back. Only the Reset button turns cards up again, all at once.
 //
 // `flipped` comes from the server's view, never from local state: the card
 // turns over when the server says so, which is what makes flips survive a

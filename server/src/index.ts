@@ -460,6 +460,19 @@ io.on("connection", (socket) => {
     sendViews(room);
   });
 
+  // Turn all of your own cards face up again.
+  socket.on("cards:reset", (ack) => {
+    if (typeof ack !== "function") return;
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? rooms.get(roomCode) : undefined;
+    if (!room || room.phase !== "playing") return ack({ ok: false, error: "No game in progress" });
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return ack({ ok: false, error: "Only players can flip cards" });
+    player.flipped = [];
+    ack({ ok: true });
+    sendViews(room);
+  });
+
   // M5: guess your own card. Right or wrong, it ends your turn.
   socket.on("turn:guess", (payload, ack) => {
     if (typeof ack !== "function") return;

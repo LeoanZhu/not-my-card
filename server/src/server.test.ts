@@ -302,6 +302,24 @@ test("a flip is stored on the server and everyone sees it", async () => {
   assert.deepEqual((await later).players.find((p) => p.name === "Host")!.flipped, [item]);
 });
 
+test("reset turns all of your own cards back up, and nobody else's", async () => {
+  const { code, players } = await startedRoom(noTimer, "Sam");
+  const [host, sam] = players.map((p) => p.client);
+  const reset = (c: Client) => new Promise<ActionResult>((resolve) => c.emit("cards:reset", resolve));
+  const [one, two] = findCategory("animals")!.items;
+  await flip(host, one);
+  await flip(host, two);
+  await flip(sam, one);
+  const late = await connect();
+  assert.ok((await join(late, code, "Late")).ok);
+  assert.equal((await reset(late)).ok, false, "spectators have no cards to reset");
+  const seen = nextUpdate(late);
+  assert.equal((await reset(host)).ok, true);
+  const flips = Object.fromEntries((await seen).players.map((p) => [p.name, p.flipped]));
+  assert.deepEqual(flips, { Host: [], Sam: [one] });
+  assert.equal((await flip(host, one)).ok, true, "can be flipped down again");
+});
+
 test("the server refuses bad flips", async () => {
   const { code, players } = await startedRoom(noTimer, "Sam");
   const host = players[0].client;

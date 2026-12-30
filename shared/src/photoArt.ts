@@ -1,6 +1,7 @@
 // Made by scripts/photo-packs.mjs. Don't edit by hand.
-// [card, credit, page]
-export const IDOLS: [string, string, string][] = [
+// [card, credit, page, file type if not jpg]
+type Row = [string, string, string, string?];
+export const IDOLS: Row[] = [
   ["Jennie","티비텐, CC BY 4.0","https://commons.wikimedia.org/wiki/File:20260526_Jennie_Kim_04.jpg"],
   ["Rosé","TV10, CC BY 3.0","https://commons.wikimedia.org/wiki/File:Blackpink_Ros%C3%A9_Rimowa_1.jpg"],
   ["Lisa","티비텐, CC BY 3.0","https://commons.wikimedia.org/wiki/File:20240314_Lisa_Manoban_07.jpg"],
@@ -26,7 +27,7 @@ export const IDOLS: [string, string, string][] = [
   ["Yena","sublimitas viii, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Choi_Ye-na_at_the_KGMA.jpg"],
   ["Hwasa","TV10, CC BY 4.0","https://commons.wikimedia.org/wiki/File:Hwasa_in_January_2026.png"],
 ];
-export const GROUPS: [string, string, string][] = [
+export const GROUPS: Row[] = [
   ["BTS","The White House, Public domain","https://commons.wikimedia.org/wiki/File:BTS_during_a_White_House_press_conference_May_31,_2022_(cropped).jpg"],
   ["BLACKPINK","K-POPIT 케이팝잇, CC BY 3.0","https://commons.wikimedia.org/wiki/File:20240809_Blackpink_Pink_Carpet_09.png"],
   ["TWICE","K-POPIT 케이팝잇, CC BY 4.0","https://commons.wikimedia.org/wiki/File:Twice_260618.jpg"],
@@ -52,7 +53,7 @@ export const GROUPS: [string, string, string][] = [
   ["ITZY","티비텐 TV10, CC BY 4.0","https://commons.wikimedia.org/wiki/File:251110_ITZY.png"],
   ["NMIXX","K-POPIT 케이팝잇, CC BY 4.0","https://commons.wikimedia.org/wiki/File:11092026_NMIXX_Airport_Departure_3.jpg"],
 ];
-export const NBA: [string, string, string][] = [
+export const NBA: Row[] = [
   ["LeBron James","Erik Drost, CC BY 2.0","https://commons.wikimedia.org/wiki/File:LeBron_James_(51959977144)_(cropped2).jpg"],
   ["Stephen Curry","Clément Bardot, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Stephen_Curry,_Olympic_Games_2024_(cropped).jpg"],
   ["Kevin Durant","Clément Bardot, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Kevin_Durant,_Paris_2024_(cropped).jpg"],
@@ -77,4 +78,56 @@ export const NBA: [string, string, string][] = [
   ["Anthony Davis","All-Pro Reels, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Washington_Wizards_vs._Indiana_Pacers_(cropped).jpg"],
   ["Jaylen Brown","Hameltion, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Celtics_at_Wizards_2024-12-015_(cropped)_(cropped).jpg"],
   ["Cade Cunningham","Chensiyuan, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:1_cade_cunningham_2024.jpg"],
+];
+export const FASTFOOD: Row[] = [
+  ["McDonald's","McDonald's, Public domain","https://commons.wikimedia.org/wiki/File:McDonald%27s_Golden_Arches.svg","png"],
+  ["Burger King","Burger King, Public domain","https://commons.wikimedia.org/wiki/File:Burger_King_2020.svg","png"],
+  ["KFC","Yum! Brands, Public domain","https://commons.wikimedia.org/wiki/File:KFC_2026_(wordmark).svg","png"],
+  ["Subway","Subway, Public domain","https://commons.wikimedia.org/wiki/File:Subway_2016_logo.svg","png"],
+  ["Starbucks","Starbucks Corporation, Public domain","https://commons.wikimedia.org/wiki/File:Starbucks-wordmark-green.svg","png"],
+  ["Pizza Hut","This logo was devised when the chain was still functioning independently, and t…, Public domain","https://commons.wikimedia.org/wiki/File:Pizza_Hut_(2019).svg","png"],
+  ["Domino's","Domino's Pizza, Inc., Public domain","https://commons.wikimedia.org/wiki/File:Dominos_pizza_logo.svg","png"],
+  ["Taco Bell","Candeadly, CC BY 4.0","https://commons.wikimedia.org/wiki/File:Taco_Bell_restaurant_in_Clemmons,_NC,_at_night.jpg"],
+  ["Wendy's","Wendy's, Public domain","https://commons.wikimedia.org/wiki/File:Wendy%27s_logo_2012.svg","png"],
+  ["Chick-fil-A","Chick-fil-A, Public domain","https://commons.wikimedia.org/wiki/File:Chick-fil-A_Logo.svg","png"],
+  ["Dunkin'","Dunkin' Donuts, LLC, Public domain","https://commons.wikimedia.org/wiki/File:Dunkin%27_2022.svg","png"],
+  ["Popeyes","Popeyes, Public domain","https://commons.wikimedia.org/wiki/File:Logo_Popeyes_en_letras.png","png"],
+  ["Five Guys","Five Guys SVG conversion by Jbarta, Public domain","https://commons.wikimedia.org/wiki/File:Five_Guys_logo.svg","png"],
+  ["In-N-Out","The original uploader was Fryboy Editor at English Wikipedia ., Public domain","https://commons.wikimedia.org/wiki/File:InNOut_2021_logo.svg","png"],
+  ["Shake Shack","Shake Shack, Public domain","https://commons.wikimedia.org/wiki/File:Shake_Shack_logo.svg","png"],
+  ["Chipotle","The Bushranger, CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Chipotle,_Lecanto,_Florida.jpg"],
+  ["Panda Express","Ajay Suresh from New York, NY, USA, CC BY 2.0","https://commons.wikimedia.org/wiki/File:Panda_Express_Storefront_(48128044623).jpg"],
+  ["Dairy Queen","International Dairy Queen, Public domain","https://commons.wikimedia.org/wiki/File:Dairy_Queen_logo.svg","png"],
+  ["Arby's","Arby's, Public domain","https://commons.wikimedia.org/wiki/File:Arby%27s_logo.svg","png"],
+  ["Sonic","Sonic, Public domain","https://commons.wikimedia.org/wiki/File:SONIC_New_Logo_2020.svg","png"],
+  ["Jack in the Box","Jack in the Box, Public domain","https://commons.wikimedia.org/wiki/File:Jack_in_the_Box_2022_logo.svg","png"],
+  ["Little Caesars","Little Caesar Enterprises Inc., Public domain","https://commons.wikimedia.org/wiki/File:Little_Caesars_wordmark.svg","png"],
+  ["Papa Johns","Unknown author, Public domain","https://commons.wikimedia.org/wiki/File:Papa_John%27s_Logo_2019.svg","png"],
+  ["Krispy Kreme","Krispy Kreme, Public domain","https://commons.wikimedia.org/wiki/File:Krispy_Kreme_logo.svg","png"],
+];
+export const APPS: Row[] = [
+  ["Instagram","Instagram, Public domain","https://commons.wikimedia.org/wiki/File:Instagram_logo_2022.svg","png"],
+  ["TikTok","Editantpv Ionic Team ( https://github.com/ionic-team / http://ionic.io/ ) Archi…, CC0","https://commons.wikimedia.org/wiki/File:Tiktok_icon.svg","png"],
+  ["YouTube","Original: Google, Inc. Vector: Logopedia, Public domain","https://commons.wikimedia.org/wiki/File:YouTube_full-color_icon_(2024).svg","png"],
+  ["WhatsApp","WhatsApp, Public domain","https://commons.wikimedia.org/wiki/File:WhatsApp.svg","png"],
+  ["Facebook","Facebook, Public domain","https://commons.wikimedia.org/wiki/File:2023_Facebook_icon.svg","png"],
+  ["X","Sawyer Merritt on Twitter, Public domain","https://commons.wikimedia.org/wiki/File:X_logo_2023.svg","png"],
+  ["Messenger","Facebook, Public domain","https://commons.wikimedia.org/wiki/File:Facebook_Messenger_logo_2020.svg","png"],
+  ["Apple Music","Apple Inc., Public domain","https://commons.wikimedia.org/wiki/File:Apple_Music_icon.svg","png"],
+  ["Spotify","Font Awesome, Spotify, Public domain","https://commons.wikimedia.org/wiki/File:Spotify_icon.svg","png"],
+  ["Netflix","Netflix, Public domain","https://commons.wikimedia.org/wiki/File:Netflix_2016_N_logo.svg","png"],
+  ["Uber","Wolff Olins, in collaboration with Uber's Brand Team [ 1 ], Public domain","https://commons.wikimedia.org/wiki/File:Uber_logo_2018.svg","png"],
+  ["Google Maps","Google Inc. SVG by Premeditated, Public domain","https://commons.wikimedia.org/wiki/File:Google_Maps_icon_(2020).svg","png"],
+  ["Gmail","Google, Public domain","https://commons.wikimedia.org/wiki/File:Gmail_icon_(2020).svg","png"],
+  ["Pinterest","Pinterest, Public domain","https://commons.wikimedia.org/wiki/File:Pinterest-logo.png","png"],
+  ["Reddit","Reddit Inc., Public domain","https://commons.wikimedia.org/wiki/File:Reddit_logo.svg","png"],
+  ["Twitch","Twitch Interactive, Inc., Public domain","https://commons.wikimedia.org/wiki/File:Twitch_Glitch_Logo_Purple.svg","png"],
+  ["Amazon","Amazon.com, Inc., Public domain","https://commons.wikimedia.org/wiki/File:Amazon_icon.svg","png"],
+  ["Airbnb","DesignStudio, Public domain","https://commons.wikimedia.org/wiki/File:Airbnb_Logo_B%C3%A9lo.svg","png"],
+  ["Duolingo","Duolingo, Inc. / Johnson Banks / Fontsmith (Monotype), Public domain","https://commons.wikimedia.org/wiki/File:Duolingo_logo_(2019).svg","png"],
+  ["Tinder","Tinder, Public domain","https://commons.wikimedia.org/wiki/File:TinderIcon-2017.svg","png"],
+  ["ChatGPT","OpenAI, Public domain","https://commons.wikimedia.org/wiki/File:ChatGPT-Logo.svg","png"],
+  ["Zoom","Zoom Video Communications, Public domain","https://commons.wikimedia.org/wiki/File:Zoom_Communications_Logo.svg","png"],
+  ["PayPal","PayPal, Public domain","https://commons.wikimedia.org/wiki/File:PayPal.svg","png"],
+  ["Cash App","Square, Inc, Public domain","https://commons.wikimedia.org/wiki/File:Square_Cash_app_logo.svg","png"],
 ];

@@ -46,6 +46,7 @@ export function Game({ view, deal }: { view: RoomView; deal: boolean }) {
   const handle = (res: ActionResult | GuessResult) => setError(res.ok ? "" : res.error);
   const pressNext = () => socket.emit("turn:next", handle);
   const flip = (item: string) => socket.emit("card:flip", { item }, handle);
+  const reset = () => socket.emit("cards:reset", handle);
   // right or wrong, the message everyone sees comes from view.lastGuess
   const guess = (item: string) => socket.emit("turn:guess", { item }, handle);
   const stopGuessing = () => {
@@ -54,11 +55,11 @@ export function Game({ view, deal }: { view: RoomView; deal: boolean }) {
   };
 
   // Play the flip sound when the SERVER confirms one of my flips, i.e. when
-  // my flipped list gets longer.
+  // my flipped list changes.
   const myFlips = me?.flipped.length ?? 0;
   const lastFlips = useRef(myFlips);
   useEffect(() => {
-    if (myFlips > lastFlips.current) playFlip();
+    if (myFlips !== lastFlips.current) playFlip();
     lastFlips.current = myFlips;
   }, [myFlips]);
 
@@ -83,12 +84,18 @@ export function Game({ view, deal }: { view: RoomView; deal: boolean }) {
               {guessing
                 ? `A wrong guess costs ${WRONG_GUESS_PENALTY} points and ends your turn.`
                 : me
-                  ? `${category?.name} · ${items.length - myFlips} of ${items.length} still face up · tap a card to flip it down (no flipping back!)`
+                  ? `${category?.name} · ${items.length - myFlips} of ${items.length} still face up · tap a card to flip it down`
                   : category?.name}
             </p>
           </div>
           {me && (
             <div className="panel-actions">
+              {/* on the far side from Guess, so it isn't pressed by mistake */}
+              {!guessing && (
+                <button className="secondary reset" onClick={reset} disabled={myFlips === 0} title="Flip all your cards back up">
+                  Reset
+                </button>
+              )}
               {guessing ? (
                 <>
                   <button className="secondary" onClick={stopGuessing}>

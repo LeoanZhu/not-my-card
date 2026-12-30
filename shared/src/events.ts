@@ -136,8 +136,11 @@ export interface ClientToServerEvents {
 
   // M4: end your turn. Only works on your own turn.
   "turn:next": (ack: (res: ActionResult) => void) => void;
-  // M4: flip one card on your board face down. Any time, but never back up.
+  // M4: flip one card on your board face down. Any time.
   "card:flip": (payload: { item: string }, ack: (res: ActionResult) => void) => void;
+
+  // Turn all your cards face up again. Any time, only your own board.
+  "cards:reset": (ack: (res: ActionResult) => void) => void;
 
   // M5: guess your own card. Only on your turn, and it ends your turn.
   "turn:guess": (payload: { item: string }, ack: (res: GuessResult) => void) => void;

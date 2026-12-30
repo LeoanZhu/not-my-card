@@ -5,7 +5,8 @@ import { nameClass } from "./nameClass";
 
 // Wikipedia's photos are JPEGs. Its other kinds are mostly logos and drawings,
 // which need to be seen whole instead of cropped to a square.
-const LOGO = /^https:.*\.(svg|png|gif)\b/i;
+// The same goes for the PNGs in our own photo packs (fast food).
+const LOGO = /^(https:|\/cards\/photos\/).*\.(svg|png|gif)\b/i;
 
 // The front of a card: a picture with the name under it. Built-in cards have
 // a drawing. AI-made ones have a photo, or an emoji if there's no photo or it
